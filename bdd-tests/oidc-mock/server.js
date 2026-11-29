@@ -3,6 +3,12 @@ const fs = require("fs");
 const http = require("http");
 
 const privateKey = crypto.createPrivateKey(fs.readFileSync("private.pem"));
+const DEFAULT_USER = {
+  sub: "oidc_local_resident",
+  name: "Local Resident",
+  email: "local.resident@example.test",
+  createdAt: "2000-01-01T00:00:00.000Z"
+};
 let nextUser = null;
 let sessionCounter = 0;
 
@@ -59,8 +65,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && req.url === "/test/token") {
-      if (!nextUser) return send(res, 400, { error: "No test user selected" });
-      const selected = nextUser;
+      const selected = nextUser || DEFAULT_USER;
       nextUser = null;
       const { token, sessionId } = tokenFor(selected);
       return send(res, 200, {
