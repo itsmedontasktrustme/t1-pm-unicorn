@@ -127,7 +127,7 @@ function WelcomePage() {
         </p>
 
         <div className="hk-choices">
-          {!isNew && households?.length > 0 && <Choice to="/home" icon={homeIcon} title="Go to my household" text="Open your tasks and cookies." />}
+          {!isNew && <Choice to="/home" icon={homeIcon} title="Go to my household" text="Open your tasks and cookies." />}
           <Choice to="/household/new" icon={homeIcon} title="Create a household" text="You’ll be the owner and can invite others." />
           <Choice to="/household/join" icon={membersIcon} title="Join with an invitation" text="Got an invitation code from the owner? Enter it here." />
         </div>

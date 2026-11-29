@@ -8,7 +8,7 @@ import {
   useUser as useRealUser
 } from "@clerk/react";
 
-const USE_OIDC_MOCK = process.env.REACT_APP_E2E_AUTH === "true";
+const USE_OIDC_MOCK = process.env.REACT_APP_ENABLE_MOCK_AUTH === "true";
 const SESSION_KEY = "homekeeper.e2e.auth";
 const MockAuthContext = createContext(null);
 
