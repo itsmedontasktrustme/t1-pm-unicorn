@@ -56,7 +56,8 @@ Then("{string} page is displayed", async function (pageName) {
 });
 
 Then("message {string} is displayed", async function (message) {
-  await expect(this.page.getByText(message)).toBeVisible();
+  const resolved = this.resolvePlaceholders(message);
+  await expect(this.page.getByText(resolved)).toBeVisible();
 });
 
 Then("button {string} is displayed", async function (label) {
