@@ -19,10 +19,12 @@ Feature: Household creation
       | Household 10 | Novákovi              | Dům s duplicitním názvem                                                                                                                                                                                                                                         |
     And user is on the sign-in page
 
+  # --- Positive scenarios ---
+
   Scenario: Resident creates their first household with name and description
     Given resident "Resident 1" exists
     And "Resident 1" is signed in
-    When "Resident 1" navigates to "/household/new"
+    When "Resident 1" clicks "Create a household"
     And "Resident 1" creates household "Household 1"
     Then "home" page is displayed
     And message "{Household 1.name} is ready!" is displayed
@@ -70,7 +72,8 @@ Feature: Household creation
     Given resident "Resident 1" exists
     And household "Household 1" exists with owner "Resident 1"
     And "Resident 1" is signed in
-    When "Resident 1" navigates to "/household/new"
+    When "Resident 1" navigates to "/profile"
+    And "Resident 1" clicks "+ Create or join another household"
     And "Resident 1" creates household "Household 2"
     Then "home" page is displayed
     And message "{Household 2.name} is ready!" is displayed
@@ -78,6 +81,8 @@ Feature: Household creation
     And household "Household 2" exists in Homekeeper
     And resident "Resident 1" is a member of "Household 2" with roles "owner, manager"
     And household switcher lists "Household 1" and "Household 2"
+
+  # --- Negative scenarios ---
 
   Scenario: Resident cannot create a household with too long name
     Given resident "Resident 1" exists

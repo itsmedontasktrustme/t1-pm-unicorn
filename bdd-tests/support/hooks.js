@@ -1,9 +1,17 @@
-const { Before, After } = require("@cucumber/cucumber");
+const { Before, After, Status } = require("@cucumber/cucumber");
 
 Before(async function () {
   await this.init();
 });
 
-After(async function () {
+After(async function (scenario) {
+  if (scenario.result?.status === Status.FAILED && this.page) {
+    try {
+      const screenshot = await this.page.screenshot({ fullPage: true });
+      await this.attach(screenshot, "image/png");
+    } catch (error) {
+      // Ignore screenshot errors if the browser/page is already closed.
+    }
+  }
   await this.cleanup();
 });
