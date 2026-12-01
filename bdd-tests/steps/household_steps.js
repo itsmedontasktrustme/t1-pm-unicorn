@@ -56,6 +56,52 @@ Given("the following households:", async function (dataTable) {
   }
 });
 
+Given("household {string} exists with housemates {string}", async function (householdAlias, housematesCsv) {
+  const household = this.getHousehold(householdAlias);
+  const housemateAliases = housematesCsv
+    .split(",")
+    .map((alias) => alias.trim())
+    .filter(Boolean);
+
+  const [hhResult] = await this.db.execute(
+    "INSERT INTO household (name, description) VALUES (?, ?)",
+    [household.name, household.description || null]
+  );
+  const householdId = hhResult.insertId;
+  this.householdIds.set(householdAlias, householdId);
+
+  for (const hmAlias of housemateAliases) {
+    const hm = this.getHousemate(hmAlias);
+    expect(
+      hm.householdAlias,
+      `Housemate "${hmAlias}" belongs to "${hm.householdAlias}", not "${householdAlias}"`
+    ).toBe(householdAlias);
+
+    const account = this.getAccount(hm.residentAlias);
+    const [residentRows] = await this.db.execute(
+      "SELECT id FROM resident WHERE auth_user_id = ?",
+      [account.sub]
+    );
+    expect(
+      residentRows,
+      `Resident "${hm.residentAlias}" must exist before adding housemate "${hmAlias}"`
+    ).toHaveLength(1);
+
+    const [hmResult] = await this.db.execute(
+      "INSERT INTO housemate (household_id, resident_id, status) VALUES (?, ?, ?)",
+      [householdId, residentRows[0].id, hm.status || "member"]
+    );
+    const housemateId = hmResult.insertId;
+
+    for (const role of hm.roles) {
+      await this.db.execute(
+        "INSERT INTO housemate_role (housemate_id, role) VALUES (?, ?)",
+        [housemateId, role]
+      );
+    }
+  }
+});
+
 Given("household {string} exists with owner {string}", async function (householdAlias, residentAlias) {
   const household = this.getHousehold(householdAlias);
   const account = this.getAccount(residentAlias);
@@ -85,20 +131,6 @@ Given("household {string} exists with owner {string}", async function (household
   );
 
   this.householdIds.set(householdAlias, householdId);
-});
-
-Given("backend returns server error when creating a household", async function () {
-  await this.page.route("**/api/households", async (route) => {
-    if (route.request().method() === "POST") {
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ ok: false, code: "server", error: "Internal server error" })
-      });
-      return;
-    }
-    await route.continue();
-  });
 });
 
 // --- Actions ---
