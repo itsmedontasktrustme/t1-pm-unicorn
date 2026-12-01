@@ -12,6 +12,8 @@ Feature: Resident sign-in and registration
       | emailExistsUrl | /sign-in?status=email-exists&email= |
     And user is on the sign-in page
 
+  # --- Positive scenarios ---
+
   Scenario: New resident signs into Homekeeper for the first time
     Given resident "Resident 1" does not exist
     When "Resident 1" signs in with Google
@@ -102,6 +104,8 @@ Feature: Resident sign-in and registration
     Then "sign-in" page is displayed
     And exactly one "sign-out" event is recorded for the current session
     And resident "Resident 1" exists in Homekeeper
+
+  # --- Negative scenarios ---
 
   Scenario: Resident sees session expired screen when backend rejects session
     Given resident "Resident 1" exists
