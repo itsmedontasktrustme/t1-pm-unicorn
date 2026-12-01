@@ -1,22 +1,24 @@
-  Feature: Task creation
-  
+ Feature: Task creation
+
   Background:
     Given the following Google accounts:
       | alias      | name          | alternative name | email                      |
       | Resident 1 | Petr Novák    |                  | peter.newman@homekeeper.ci |
       | Resident 2 | Jana Nováková |                  | jane.newman@homekeeper.ci  |
     And the following households:
-      | alias        | name                  | description |
-      | Household 1  | Novákovi              | Family house |
-      | Household 2  | Byt Vinohrady         | |
-      | Household 3  | ' Dvořákovi '         | ' Holobyt edition ' |
-      | Household 4  | Chaloupka na venkově  | |
-      | Household 5  | Chatrč v lese         | Útulná dřevěná chatrč na okraji hlubokého smrkového lesa, kde není slyšet ruch města. V létě tu voní smůla a borůvky, v zimě praská oheň v kachlových kamnech. Ideální místo pro klidné víkendy, dlouhé procházky po lesních stezkách a večerní čtení u svíčky. |
-      | Household 6  | Dům s dloouhým názvem | Dům s dlouhým názvem, který má více než dvacet znaků, aby se otestovalo chování aplikace při zadávání příliš dlouhého názvu domácnosti. |
-      | Household 7  | Dům s dlhým popisem   | Dům s krátkým názvem, ale s velmi dlouhým popisem, který má více než dvě stě padesát pět znaků, aby se otestovalo chování aplikace při zadávání příliš dlouhého popisu domácnosti a ověřila se správná validace formuláře i backendu pro povolenou délku popisu. |
-      | Household 8  |                       | Dům bez názvu |
-      | Household 9  | '   '                 | Dům s názvem, který obsahuje pouze mezery, aby se otestovalo chování aplikace při zadávání názvu domácnosti, který je neplatný a skládá se pouze z bílých znaků. |
-      | Household 10 | Novákovi              | Dům s duplicitním názvem |
+      | alias       | name     | description  |
+      | Household 1 | Novákovi | Family house |
+    And the following tasks:
+      | alias  | name                   | description                | due date | cookies | assignee   |
+      | Task 1 | Take out the rubbish   |                            |          |         |            |
+      | Task 2 | Clean the kitchen      | Clean the worktop and sink | tomorrow | 5       |            |
+      | Task 3 | Water the plants       |                            |          |         | Resident 2 |
+      | Task 4 | Vacuum the hallway     |                            |          |         | Resident 1 |
+      | Task 5 | Clean the bathroom     |                            |          |         | Resident 2 |
+      | Task 6 | Mop the kitchen floor  |                            |          |         | Resident 1 |
+      | Task 7 | Wipe the dining table  |                            |          |         |            |
+      | Task 8 | Clean the windows      |                            |          |         | Resident 2 |
+      | Task 9 | Clean the balcony      | Sweep the balcony floor    | tomorrow | 5       | Resident 2 |
     And user is on the sign-in page
 
     Scenario: Manager creates a task with only a name
