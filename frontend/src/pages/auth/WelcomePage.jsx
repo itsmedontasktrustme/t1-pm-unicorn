@@ -7,6 +7,7 @@ import { LoadingState } from "../../components/states";
 import { FormBanner } from "../../components/forms";
 import { listPendingInvitations } from "../../api/households";
 import useResident from "../../logic/useResident";
+import { useCurrentHousehold } from "../../logic/CurrentHousehold";
 import { initials } from "../../logic/format";
 
 /*
@@ -72,6 +73,7 @@ function Choice({ to, icon, title, text }) {
 function WelcomePage() {
   // Clerk user, or the demo resident in development without a Clerk key.
   const { isLoaded, user } = useResident();
+  const { households } = useCurrentHousehold();
   const [searchParams] = useSearchParams();
   const preview = process.env.NODE_ENV !== "production" ? searchParams.get("preview") : null;
 
