@@ -1,9 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { getHousehold, MEMBERSHIP_MESSAGES } from "../api/households";
-import { Toast } from "../components/forms";
-import RoleChips from "../components/ui/RoleChips";
-import { useCurrentHousehold } from "../logic/CurrentHousehold";
+import { useUser } from "../logic/clerk";
 import usePageLoadTracking from "../logic/usePageLoadTracking";
 import useResident from "../logic/useResident";
 import useSignOut from "../logic/useSignOut";
