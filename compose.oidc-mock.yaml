@@ -1,0 +1,29 @@
+# Local-only additions for the mocked Google/Clerk authentication flow.
+services:
+  backend:
+    environment:
+      - CLERK_JWT_KEY_FILE=/run/oidc/public.pem
+    volumes:
+      - ./bdd-tests/oidc-mock/public.pem:/run/oidc/public.pem:ro
+    depends_on:
+      - oidc-mock
+
+  oidc-mock:
+    build: bdd-tests/oidc-mock
+    ports:
+      - "8080:8080"
+    networks:
+      - public
+
+  frontend:
+    environment:
+      - REACT_APP_ENABLE_MOCK_AUTH=true
+      # A non-empty dummy key makes the UI call the real backend API instead of
+      # its keyless placeholder implementation. The mounted Clerk adapter does
+      # not contact Clerk.
+      - REACT_APP_CLERK_PUBLISHABLE_KEY=pk_test_homekeeper_local_mock
+      - REACT_APP_API=backend
+      - REACT_APP_OIDC_URL=http://oidc-mock:8080
+    volumes:
+      - ./bdd-tests/test-assets/frontend/clerk.js:/code/src/logic/clerk.js:ro
+      - ./bdd-tests/test-assets/frontend/setupProxy.js:/code/src/setupProxy.js:ro

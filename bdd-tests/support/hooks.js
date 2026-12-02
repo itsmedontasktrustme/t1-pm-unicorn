@@ -1,4 +1,6 @@
-const { Before, After, Status } = require("@cucumber/cucumber");
+const { Before, After, setDefaultTimeout, Status } = require("@cucumber/cucumber");
+
+setDefaultTimeout(15_000);
 
 Before(async function () {
   await this.init();
