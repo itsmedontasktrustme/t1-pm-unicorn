@@ -109,10 +109,6 @@ Given("the resident's session token is expired or invalid", async function () {
   });
 });
 
-Given("backend returns server error for resident households", async function () {
-  await this.page.route("**/api/me/households", (route) => route.abort("failed"));
-});
-
 Given("{string} is signed in", async function (alias) {
   if (!this.page.url().includes("/sign-in")) {
     await this.page.goto(`${this.baseUrl}/sign-in`);

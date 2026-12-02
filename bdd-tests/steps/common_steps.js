@@ -11,9 +11,22 @@ When("reloads the page", async function () {
   await this.page.reload({ waitUntil: "networkidle" });
 });
 
-When("{string} clicks {string}", async function (alias, buttonLabel) {
+When("{string} clicks {string}", async function (alias, label) {
   this.getAccount(alias);
-  await this.page.getByRole("button", { name: buttonLabel }).click();
+  await this.page
+    .getByRole("button", { name: label })
+    .or(this.page.getByRole("link", { name: label }))
+    .click();
+});
+
+When("{string} clicks {string} for {string}", async function (actorAlias, label, targetAlias) {
+  this.getAccount(actorAlias);
+  const target = this.getAccount(targetAlias);
+  const targetName = target.name || target.alternativeName;
+  const escape = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`^${escape(label)}(\\s+of)?\\s+${escape(targetName)}$`, "i");
+
+  await this.page.getByRole("button", { name: pattern }).click();
 });
 
 When("user navigates to {string}", async function (path) {
@@ -27,10 +40,6 @@ When("{string} navigates to {string}", async function (alias, path) {
   const resolved = this.resolvePlaceholders(path);
   const normalizedPath = resolved.startsWith("/") ? resolved : `/${resolved}`;
   await this.page.goto(`${this.baseUrl}${normalizedPath}`);
-});
-
-When("backend recovers", async function () {
-  await this.page.unroute("**/api/me/households");
 });
 
 Then("{string} page is displayed", async function (pageName) {
@@ -56,11 +65,25 @@ Then("{string} page is displayed", async function (pageName) {
 });
 
 Then("message {string} is displayed", async function (message) {
-  await expect(this.page.getByText(message)).toBeVisible();
+  const resolved = this.resolvePlaceholders(message);
+  await expect(this.page.getByText(resolved)).toBeVisible();
+});
+
+Then("message {string} is not displayed", async function (message) {
+  const resolved = this.resolvePlaceholders(message);
+  await expect(this.page.getByText(resolved)).toHaveCount(0);
 });
 
 Then("button {string} is displayed", async function (label) {
   await expect(this.page.getByRole("button", { name: label })).toBeVisible();
+});
+
+Then("button {string} is not displayed", async function (label) {
+  await expect(this.page.getByRole("button", { name: label })).toHaveCount(0);
+});
+
+Then("button {string} is disabled", async function (label) {
+  await expect(this.page.getByRole("button", { name: label })).toBeDisabled();
 });
 
 Then("option {string} is displayed", async function (title) {

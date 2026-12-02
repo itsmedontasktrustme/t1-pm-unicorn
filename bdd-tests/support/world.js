@@ -10,8 +10,15 @@ class HomekeeperWorld extends World {
     this.baseUrl = process.env.BASE_URL || "http://localhost:80";
     this.oidcAdminUrl = process.env.OIDC_ADMIN_URL || "http://localhost:8080";
     this.accounts = new Map();
+    this.households = new Map();
+    this.housemates = new Map();
+    this.invitations = new Map();
+    this.tasks = new Map();
     this.constants = new Map();
     this.residentIds = new Map();
+    this.householdIds = new Map();
+    this.taskIds = new Map();
+    this.previousInvitationCodes = new Map();
     this.currentAccount = null;
     this.currentSessionId = null;
     this.browser = null;
@@ -50,8 +57,40 @@ class HomekeeperWorld extends World {
     return account;
   }
 
+  getHousehold(alias) {
+    const household = this.households.get(alias);
+    if (!household) {
+      throw new Error(`Unknown household alias "${alias}". Define it in Background.`);
+    }
+    return household;
+  }
+
+  getHousemate(alias) {
+    const housemate = this.housemates.get(alias);
+    if (!housemate) {
+      throw new Error(`Unknown housemate alias "${alias}". Define it in Background.`);
+    }
+    return housemate;
+  }
+
+  getInvitation(alias) {
+    const invitation = this.invitations.get(alias);
+    if (!invitation) {
+      throw new Error(`Unknown invitation alias "${alias}". Define it in Background.`);
+    }
+    return invitation;
+  }
+
+  getTask(alias) {
+    const task = this.tasks.get(alias);
+    if (!task) {
+      throw new Error(`Unknown task alias "${alias}". Define it in Background.`);
+    }
+    return task;
+  }
+
   /**
-   * Replaces {constantName} from Background constants and {alias.field} from Background accounts.
+   * Replaces {constantName} from Background constants and {alias.field} from Background accounts, households, invitations, or tasks.
    */
   resolvePlaceholders(text) {
     return text.replace(/\{([^}]+)\}/g, (match, expr) => {
@@ -64,14 +103,25 @@ class HomekeeperWorld extends World {
       if (dotIndex !== -1) {
         const alias = trimmed.slice(0, dotIndex).trim();
         const field = trimmed.slice(dotIndex + 1).trim();
-        const account = this.getAccount(alias);
-        if (!(field in account)) {
-          throw new Error(`Unknown account field "${field}" for alias "${alias}".`);
+        const source = this.accounts.has(alias)
+          ? this.accounts.get(alias)
+          : this.households.has(alias)
+            ? this.households.get(alias)
+            : this.invitations.has(alias)
+              ? this.invitations.get(alias)
+              : this.tasks.has(alias)
+                ? this.tasks.get(alias)
+                : null;
+        if (!source) {
+          throw new Error(`Unknown alias "${alias}". Define it in Background.`);
         }
-        return account[field];
+        if (!(field in source)) {
+          throw new Error(`Unknown field "${field}" for alias "${alias}".`);
+        }
+        return source[field];
       }
 
-      throw new Error(`Unknown placeholder "{${trimmed}}". Define it in Background constants or accounts.`);
+      throw new Error(`Unknown placeholder "{${trimmed}}". Define it in Background constants, accounts, households, invitations, or tasks.`);
     });
   }
 
