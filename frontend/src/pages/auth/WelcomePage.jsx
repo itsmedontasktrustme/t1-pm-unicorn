@@ -4,7 +4,6 @@ import membersIcon from "../../assets/members-green.svg";
 import GuestLayout from "../../components/auth/GuestLayout";
 import { LoadingState } from "../../components/states";
 import useResident from "../../logic/useResident";
-import useSignOut from "../../logic/useSignOut";
 import { useCurrentHousehold } from "../../logic/CurrentHousehold";
 import { initials } from "../../logic/format";
 
@@ -48,6 +47,7 @@ function Choice({ to, icon, title, text }) {
 function WelcomePage() {
   // Clerk user, or the demo resident in development without a Clerk key.
   const { isLoaded, user } = useResident();
+  const { households } = useCurrentHousehold();
   const [searchParams] = useSearchParams();
   const preview = process.env.NODE_ENV !== "production" ? searchParams.get("preview") : null;
 

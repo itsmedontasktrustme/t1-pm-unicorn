@@ -53,6 +53,8 @@ services:
           wait "$${mysql_pid}"
         fi
     restart: always
+    ports:
+      - "3306:3306"
     secrets:
       - db-password
     volumes:
@@ -69,9 +71,12 @@ services:
     build:
       context: frontend
       target: development
-    command: sh -c 'export REACT_APP_CLERK_PUBLISHABLE_KEY="$(printenv VITE_CLERK_PUBLISHABLE_KEY)" && npm start'
+    # REACT_APP_* is what Create React App exposes to the browser. Keep the VITE_*
+    # fallback for existing local env files that used the previous Compose command.
+    command: sh -c 'export REACT_APP_CLERK_PUBLISHABLE_KEY="$${REACT_APP_CLERK_PUBLISHABLE_KEY:-$${VITE_CLERK_PUBLISHABLE_KEY:-}}"; exec npm start'
     env_file:
-      - ./frontend/.env.local
+      - path: ./frontend/.env.local
+        required: false
     environment:
       - PORT=80
       - REACT_APP_BACKEND_URL=http://backend:81
