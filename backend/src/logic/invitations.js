@@ -9,6 +9,7 @@
  */
 const crypto = require("crypto");
 const database = require("../database");
+const { audit } = require("./audit");
 const { ApiError, conflict, forbidden, notFound } = require("./errors");
 const { findMembership, requireMembership } = require("./households");
 
@@ -67,7 +68,22 @@ async function createInvitation(householdId, residentId) {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = randomCode();
     try {
-      await database("invitation").insert({ household_id: id, code, created_by: residentId, expiration_dt: expiration });
+      await database.transaction(async (trx) => {
+        const [invitationId] = await trx("invitation").insert({
+          household_id: id,
+          code,
+          created_by: residentId,
+          expiration_dt: expiration
+        });
+        await audit(trx, {
+          entity: "invitation",
+          entityId: invitationId,
+          actorId: residentId,
+          householdId: id,
+          operation: "create",
+          action: `Created invitation code ${code}, valid ${VALID_DAYS} days`
+        });
+      });
       return { code, expiresAt: expiration.toISOString() };
     } catch (error) {
       if (error?.code !== "ER_DUP_ENTRY") {
@@ -134,11 +150,22 @@ async function joinWithCode(code, residentId) {
       throw notFound(MESSAGES.invalid, "invitation-invalid");
     }
 
+    let housemateId = membership?.housemateId;
     if (membership) {
-      await trx("housemate").where({ id: membership.housemateId }).update({ status: "member" });
+      await trx("housemate").where({ id: housemateId }).update({ status: "member" });
     } else {
-      await trx("housemate").insert({ household_id: row.household_id, resident_id: residentId, status: "member" });
+      [housemateId] = await trx("housemate").insert({ household_id: row.household_id, resident_id: residentId, status: "member" });
     }
+
+    const record = { actorId: residentId, householdId: row.household_id };
+    await audit(trx, { ...record, entity: "invitation", entityId: row.id, operation: "update", action: `Used invitation code ${row.code}` });
+    await audit(trx, {
+      ...record,
+      entity: "housemate",
+      entityId: housemateId,
+      operation: membership ? "update" : "create",
+      action: membership ? "Joined again with an invitation code" : "Joined with an invitation code"
+    });
     return { id: String(row.household_id), name: row.household_name };
   });
 }

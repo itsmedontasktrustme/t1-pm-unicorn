@@ -13,8 +13,15 @@
  *
  * Every change is a guarded update (WHERE status = …), so two conflicting requests cannot both win.
  * manager_id is kept as "created by" for the records; it does not grant any rights.
+ *
+ * HK-276 / HK-145: each change and its audit record are saved in one transaction (logic/audit.js).
+ * Marking as done adds a completion record (task_completion) — the source of the completion date and
+ * of the cookies (BR-HIST-01, BR-CK-02); the task points to its latest record. Returning the task
+ * clears the pointer, so the cookies stop counting (BR-CK-05); doing it again adds a new record and
+ * the latest one decides. The guarded update makes sure one transition gives one record.
  */
 const database = require("../database");
+const { audit, quoted } = require("./audit");
 const { badRequest, conflict, forbidden, notFound } = require("./errors");
 const { listMembers, requireMembership } = require("./households");
 const { taskQuery, toTask } = require("./taskRows");
@@ -108,6 +115,13 @@ async function loadTask(taskId) {
   return toTask(await taskQuery().where("t.id", taskId).first());
 }
 
+/** Audit record of a task change (BR-AUD-01 / 02), written with the transaction of the change. */
+function auditTask(trx, ctx, taskId, operation, action) {
+  return audit(trx, { entity: "task", entityId: taskId, actorId: ctx.me, householdId: ctx.householdId, operation, action });
+}
+
+const named = (row) => `task ${quoted(row.name)}`;
+
 async function requireHousemate(householdId, residentId) {
   const id = Number(residentId);
   const members = await listMembers(householdId);
@@ -119,10 +133,10 @@ async function requireHousemate(householdId, residentId) {
 }
 
 /** Runs a guarded update; when no row matched, the task changed meanwhile → re-read and explain. */
-async function guardedUpdate(row, where, values, explain) {
-  const updated = await database("task").where({ id: row.id, ...where }).update(values);
+async function guardedUpdate(trx, row, where, values, explain) {
+  const updated = await trx("task").where({ id: row.id, ...where }).update(values);
   if (updated === 0) {
-    const current = await database("task").where({ id: row.id }).first();
+    const current = await trx("task").where({ id: row.id }).first();
     if (!current) {
       throw notFound(MESSAGES.notFound);
     }
@@ -153,12 +167,17 @@ async function createTask(householdId, residentId, input = {}) {
   const values = validateTask(input);
   const assignee = input.assigneeId ? await requireHousemate(ctx.householdId, input.assigneeId) : null;
 
-  const [id] = await database("task").insert({
-    ...values,
-    household_id: ctx.householdId,
-    status: "todo",
-    assignee_id: assignee ? Number(assignee.id) : null,
-    manager_id: ctx.me
+  const id = await database.transaction(async (trx) => {
+    const [taskId] = await trx("task").insert({
+      ...values,
+      household_id: ctx.householdId,
+      status: "todo",
+      assignee_id: assignee ? Number(assignee.id) : null,
+      manager_id: ctx.me
+    });
+    const to = assignee ? `, assigned to housemate ${assignee.id}` : "";
+    await auditTask(trx, ctx, taskId, "create", `Created ${named(values)} for ${values.cookies} cookies${to}`);
+    return taskId;
   });
   return loadTask(id);
 }
@@ -172,8 +191,11 @@ async function updateTask(householdId, taskId, residentId, input = {}) {
     throw conflict(MESSAGES.doneNoEdit, "done");
   }
   const values = validateTask(input, { previousDue: row.due_dt });
-  await guardedUpdate(row, { status: "todo" }, values, () => {
-    throw conflict(MESSAGES.doneNoEdit, "done");
+  await database.transaction(async (trx) => {
+    await guardedUpdate(trx, row, { status: "todo" }, values, () => {
+      throw conflict(MESSAGES.doneNoEdit, "done");
+    });
+    await auditTask(trx, ctx, row.id, "update", `Edited ${named(values)}`);
   });
   return loadTask(row.id);
 }
@@ -186,11 +208,14 @@ async function deleteTask(householdId, taskId, residentId) {
   if (row.status === "done") {
     throw conflict(MESSAGES.doneNoDelete, "done");
   }
-  const deleted = await database("task").where({ id: row.id, status: "todo" }).delete();
-  if (deleted === 0) {
-    const current = await database("task").where({ id: row.id }).first();
-    throw current ? conflict(MESSAGES.doneNoDelete, "done") : notFound(MESSAGES.notFound);
-  }
+  await database.transaction(async (trx) => {
+    const deleted = await trx("task").where({ id: row.id, status: "todo" }).delete();
+    if (deleted === 0) {
+      const current = await trx("task").where({ id: row.id }).first();
+      throw current ? conflict(MESSAGES.doneNoDelete, "done") : notFound(MESSAGES.notFound);
+    }
+    await auditTask(trx, ctx, row.id, "delete", `Deleted ${named(row)}`);
+  });
 }
 
 /** BR-TASK-05 / 13 / 14 / 21: any manager assigns or reassigns a TO DO task (also to themselves). */
@@ -202,8 +227,11 @@ async function assignTask(householdId, taskId, residentId, assigneeId) {
     throw conflict(MESSAGES.doneNoAssign, "done");
   }
   const assignee = await requireHousemate(ctx.householdId, assigneeId);
-  await guardedUpdate(row, { status: "todo" }, { assignee_id: Number(assignee.id) }, () => {
-    throw conflict(MESSAGES.doneNoAssign, "done");
+  await database.transaction(async (trx) => {
+    await guardedUpdate(trx, row, { status: "todo" }, { assignee_id: Number(assignee.id) }, () => {
+      throw conflict(MESSAGES.doneNoAssign, "done");
+    });
+    await auditTask(trx, ctx, row.id, "update", `Assigned ${named(row)} to housemate ${assignee.id}`);
   });
   return loadTask(row.id);
 }
@@ -212,19 +240,23 @@ async function assignTask(householdId, taskId, residentId, assigneeId) {
 async function pickUpTask(householdId, taskId, residentId) {
   const ctx = await householdContext(householdId, residentId);
   const row = await findTaskRow(ctx.householdId, taskId);
-  const updated = await database("task")
-    .where({ id: row.id, status: "todo" })
-    .whereNull("assignee_id")
-    .update({ assignee_id: ctx.me });
-  if (updated === 0) {
-    throw conflict(MESSAGES.alreadyAssigned, "already-assigned");
-  }
+  await database.transaction(async (trx) => {
+    const updated = await trx("task")
+      .where({ id: row.id, status: "todo" })
+      .whereNull("assignee_id")
+      .update({ assignee_id: ctx.me });
+    if (updated === 0) {
+      throw conflict(MESSAGES.alreadyAssigned, "already-assigned");
+    }
+    await auditTask(trx, ctx, row.id, "update", `Picked up ${named(row)}`);
+  });
   return loadTask(row.id);
 }
 
 /**
- * BR-TASK-15 / 22 / 27, BR-CK-01 / 02: only the assignee marks the task as done. Cookies are credited
- * when there is no due date or it is done on or before the due date. Returns the task and the cookies.
+ * BR-TASK-15 / 22 / 27, BR-CK-01 / 02, BR-HIST-01: only the assignee marks the task as done. The
+ * transition adds a completion record; its time decides the cookies (no due date, or on or before
+ * the due date). Returns the task and the credited cookies.
  */
 async function markTaskDone(householdId, taskId, residentId, now = new Date()) {
   const ctx = await householdContext(householdId, residentId);
@@ -241,23 +273,39 @@ async function markTaskDone(householdId, taskId, residentId, now = new Date()) {
 
   const onTime = !row.due_dt || now <= new Date(row.due_dt);
   const credited = onTime ? row.cookies : 0;
-  // Guarded: a second (concurrent) request or a reassignment meanwhile does not credit twice.
-  await guardedUpdate(
-    row,
-    { status: "todo", assignee_id: ctx.me },
-    { status: "done", credited_cookies: credited, completed_dt: now, completed_by: ctx.me },
-    (current) => {
-      if (current.status === "done") {
-        throw conflict(MESSAGES.alreadyDone, "done");
+  // One transaction: completion record + guarded transition + audit. A second (concurrent) request
+  // or a reassignment meanwhile matches no row, so it rolls back and adds no record and no cookies.
+  await database.transaction(async (trx) => {
+    const [completionId] = await trx("task_completion").insert({
+      task_id: row.id,
+      household_id: ctx.householdId,
+      resident_id: ctx.me,
+      cookies: row.cookies,
+      due_dt: row.due_dt,
+      credited_cookies: credited,
+      completed_dt: now
+    });
+    await guardedUpdate(
+      trx,
+      row,
+      { status: "todo", assignee_id: ctx.me },
+      { status: "done", completion_id: completionId },
+      (current) => {
+        if (current.status === "done") {
+          throw conflict(MESSAGES.alreadyDone, "done");
+        }
+        throw forbidden(MESSAGES.onlyAssigneeDone, "not-assignee");
       }
-      throw forbidden(MESSAGES.onlyAssigneeDone, "not-assignee");
-    }
-  );
+    );
+    const cookies = onTime ? `${credited} cookies credited` : "after the due date, no cookies";
+    await auditTask(trx, ctx, row.id, "update", `Marked ${named(row)} as done (${cookies})`);
+  });
   return { task: await loadTask(row.id), credited };
 }
 
 /**
- * BR-TASK-17 / 26 / 32: any manager returns a DONE task to TO DO; its cookies no longer count.
+ * BR-TASK-17 / 26 / 32, BR-CK-05: any manager returns a DONE task to TO DO; the task no longer points
+ * to its completion record, so the cookies stop counting (the record itself stays).
  * The assignee stays, unless they are no longer a housemate — then the task is unassigned.
  */
 async function returnTask(householdId, taskId, residentId) {
@@ -267,15 +315,16 @@ async function returnTask(householdId, taskId, residentId) {
   if (row.status === "done") {
     const members = await listMembers(ctx.householdId);
     const assigneeStays = row.assignee_id && members.some((member) => member.id === String(row.assignee_id));
-    await database("task")
-      .where({ id: row.id, status: "done" })
-      .update({
-        status: "todo",
-        assignee_id: assigneeStays ? row.assignee_id : null,
-        credited_cookies: 0,
-        completed_dt: null,
-        completed_by: null
-      });
+    await database.transaction(async (trx) => {
+      const updated = await trx("task")
+        .where({ id: row.id, status: "done" })
+        .update({ status: "todo", completion_id: null, assignee_id: assigneeStays ? row.assignee_id : null });
+      // Already returned by another manager meanwhile: nothing changed, nothing to record.
+      if (updated > 0) {
+        const unassigned = assigneeStays ? "" : ", unassigned (the assignee left)";
+        await auditTask(trx, ctx, row.id, "update", `Returned ${named(row)} to TO DO${unassigned}`);
+      }
+    });
   }
   return loadTask(row.id);
 }

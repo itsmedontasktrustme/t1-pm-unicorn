@@ -1,6 +1,7 @@
 /*
- * US10 history overview (HK-88 resident, HK-91 household), built from DONE tasks:
- * who completed what, when, who marked it as done and how many cookies were credited (US9 7).
+ * US10 history overview (HK-88 resident, HK-91 household), built from tasks that are DONE now and
+ * their latest completion record (BR-HIST-01, BR-CK-05): who completed what, when and how many
+ * cookies were credited. Returned tasks have no current record, so they are not listed.
  * The activity log of the frontend (logic/history.js, table `history`) is something else.
  */
 const database = require("../database");
@@ -9,18 +10,19 @@ const { listMembers, listMyHouseholds, requireMembership } = require("./househol
 function completedQuery() {
   return database("task as t")
     .join("household as hh", "hh.id", "t.household_id")
-    .leftJoin("resident as a", "a.id", "t.assignee_id")
-    .leftJoin("resident as c", "c.id", "t.completed_by")
+    .join("task_completion as tc", "tc.id", "t.completion_id")
+    .leftJoin("resident as a", "a.id", "tc.resident_id")
+    .leftJoin("resident as c", "c.id", "tc.resident_id")
     .where("t.status", "done")
-    .orderBy("t.completed_dt", "desc")
+    .orderBy("tc.completed_dt", "desc")
     .orderBy("t.id", "desc")
     .select(
       "t.id",
       "t.name",
-      "t.assignee_id",
-      "t.completed_by",
-      "t.completed_dt",
-      "t.credited_cookies",
+      "tc.resident_id as assignee_id",
+      "tc.resident_id as completed_by",
+      "tc.completed_dt",
+      "tc.credited_cookies",
       "hh.id as household_id",
       "hh.name as household_name",
       "a.name as assignee_name",
@@ -66,7 +68,7 @@ async function myHistory(residentId) {
   const households = await listMyHouseholds(residentId);
   const ids = households.map((household) => Number(household.id));
   const [rows, perHousehold] = await Promise.all([
-    ids.length > 0 ? completedQuery().whereIn("t.household_id", ids).where("t.assignee_id", residentId) : [],
+    ids.length > 0 ? completedQuery().whereIn("t.household_id", ids).where("tc.resident_id", residentId) : [],
     Promise.all(
       households.map(async (household) => {
         const me = (await listMembers(household.id)).find((member) => member.id === String(residentId));
