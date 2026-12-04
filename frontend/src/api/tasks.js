@@ -4,13 +4,12 @@
  * Calls the backend (/api/households/:id/tasks, see api/client.js). Without a Clerk key (local demo)
  * and in unit tests the same functions work on the placeholder data of api/households.js.
  *
- * Rules (the same in the backend):
+ * Rules (Business Rules section 2, the same in the backend; HK-275):
  *   - a task is TO DO or DONE; a TO DO task is shown as Available (no assignee) or Assigned
- *   - the manager who creates a task is its responsible manager (managerId); only they edit,
- *     delete, assign, hand over (to another manager) and return it
- *   - any housemate picks up an Available task; the assignee can give it back
+ *   - any manager creates, edits, deletes, assigns / reassigns and returns tasks
+ *   - any housemate picks up an Available task; an assignee cannot give it back or hand it on
  *   - only the assignee marks it as done; cookies only if done on or before the due date
- *   - returning a DONE task keeps the assignee; its cookies no longer count
+ *   - returning a DONE task keeps the assignee (unless they left the household); its cookies no longer count
  * The screens never offer an action the resident is not allowed to do, so most errors
  * only show up when someone else changed the task meanwhile.
  */
@@ -27,22 +26,21 @@ export const MESSAGES = {
   name: "Please enter a task name (max 100 characters)",
   cookies: "The number of cookies must be a whole number from 1 to 100",
   description: "The description can have at most 2000 characters",
-  dueInPast: "Due date can’t be in the past.",
+  dueInPast: "The due date can’t be in the past",
   notManager: "Only a manager can create tasks",
   notHousemate: "A task can only be assigned to a housemate of this household",
-  onlyResponsibleEdits: "Only the responsible manager can edit this task",
+  notManagerEdit: "Only a manager can edit this task",
+  notManagerDelete: "Only a manager can delete this task",
   doneNoEdit: "A task with the status DONE cannot be edited",
   doneNoDelete: "A task with the status DONE cannot be deleted",
-  handOverToManager: "Responsibility can only be handed over to a manager of this household",
-  onlyResponsibleAssigns: "Only the responsible manager can assign this task",
+  notManagerAssign: "Only a manager can assign this task",
   doneNoAssign: "A task with the status DONE cannot be assigned",
   alreadyAssigned: "This task already has an assignee",
-  onlyAssigneeGivesBack: "Only the assignee can give this task back.",
   onlyAssigneeDone: "Only the assignee can mark this task as done",
   assignFirst: "Assign the task before marking it as done",
   alreadyDone: "This task is already done.",
-  onlyResponsibleReturns: "Only the responsible manager can return a completed task",
-  notFound: "This task no longer exists."
+  onlyManagerReturns: "Only a manager can return a completed task",
+  notFound: "This task no longer exists"
 };
 
 const tasksPath = (householdId) => `/households/${encodeURIComponent(householdId)}/tasks`;
@@ -100,9 +98,9 @@ function findTask(household, taskId) {
   return found;
 }
 
-function requireResponsible(task, me, message) {
-  if (task.managerId !== me.id) {
-    throw new ApiError("not-responsible", message, 403);
+function requireManager(isManager, message) {
+  if (!isManager) {
+    throw new ApiError("not-manager", message, 403);
   }
 }
 
@@ -130,7 +128,7 @@ export async function listTasks(user, householdId) {
   });
 }
 
-/** US5: a manager creates a TO DO task and becomes its responsible manager. */
+/** BR-TASK-10, 11: a manager creates a TO DO task, optionally with an assignee. */
 export async function createTask(user, householdId, input) {
   const { fields, value } = validateTask(input);
   if (Object.keys(fields).length > 0) {
@@ -140,7 +138,7 @@ export async function createTask(user, householdId, input) {
     return (await request(user, "POST", tasksPath(householdId), { ...value, assigneeId: input.assigneeId || null })).task;
   }
 
-  const { data, household, me, isManager } = context(user, householdId);
+  const { data, household, isManager } = context(user, householdId);
   if (!isManager) {
     throw new ApiError("not-manager", MESSAGES.notManager, 403);
   }
@@ -159,8 +157,6 @@ export async function createTask(user, householdId, input) {
     ...value,
     assigneeId: assignee?.id || null,
     assigneeName: assignee?.name || null,
-    managerId: me.id,
-    managerName: me.name,
     status: assignee ? "assigned" : "available"
   };
   household.tasks.push(created);
@@ -168,7 +164,7 @@ export async function createTask(user, householdId, input) {
   return delay(publicTask(created));
 }
 
-/** US6: the responsible manager edits name, description, due date and cookies of a TO DO task. */
+/** US6 / BR-TASK-03, 04: a manager edits name, description, due date and cookies of a TO DO task. */
 export async function updateTask(user, householdId, taskId, input) {
   if (!USE_PLACEHOLDER_API) {
     // The form already ran validateTask (with the previous due date); the backend checks again.
@@ -176,9 +172,9 @@ export async function updateTask(user, householdId, taskId, input) {
     return (await request(user, "PATCH", taskPath(householdId, taskId), { title, description, due: due || null, cookies })).task;
   }
 
-  const { data, household, me } = context(user, householdId);
+  const { data, household, isManager } = context(user, householdId);
+  requireManager(isManager, MESSAGES.notManagerEdit);
   const current = findTask(household, taskId);
-  requireResponsible(current, me, MESSAGES.onlyResponsibleEdits);
   if (current.status === "done") {
     throw new ApiError("done", MESSAGES.doneNoEdit, 409);
   }
@@ -194,15 +190,15 @@ export async function updateTask(user, householdId, taskId, input) {
   return delay(publicTask(current));
 }
 
-/** US6 4a–4b: the responsible manager deletes a TO DO task. */
+/** BR-TASK-06: a manager deletes a TO DO task. */
 export async function deleteTask(user, householdId, taskId) {
   if (!USE_PLACEHOLDER_API) {
     await request(user, "DELETE", taskPath(householdId, taskId));
     return true;
   }
-  const { data, household, me } = context(user, householdId);
+  const { data, household, isManager } = context(user, householdId);
+  requireManager(isManager, MESSAGES.notManagerDelete);
   const current = findTask(household, taskId);
-  requireResponsible(current, me, MESSAGES.onlyResponsibleEdits);
   if (current.status === "done") {
     throw new ApiError("done", MESSAGES.doneNoDelete, 409);
   }
@@ -212,32 +208,14 @@ export async function deleteTask(user, householdId, taskId) {
   return delay(true);
 }
 
-/** US6 4c–4e: the responsible manager hands the task over to another manager of the household. */
-export async function handOverTask(user, householdId, taskId, managerId) {
-  if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "POST", `${taskPath(householdId, taskId)}/hand-over`, { managerId })).task;
-  }
-  const { data, household, me } = context(user, householdId);
-  const current = findTask(household, taskId);
-  requireResponsible(current, me, MESSAGES.onlyResponsibleEdits);
-
-  const manager = household.members.find((member) => member.id === managerId);
-  if (!manager || !manager.roles.includes("manager")) {
-    throw new ApiError("not-manager", MESSAGES.handOverToManager, 400);
-  }
-  Object.assign(current, { managerId: manager.id, managerName: manager.name });
-  save(data);
-  return delay(publicTask(current));
-}
-
-/** US7: the responsible manager assigns or reassigns a TO DO task (also to themselves). */
+/** BR-TASK-05, 13, 14: a manager assigns or reassigns a TO DO task (also to themselves). */
 export async function assignTask(user, householdId, taskId, assigneeId) {
   if (!USE_PLACEHOLDER_API) {
     return (await request(user, "POST", `${taskPath(householdId, taskId)}/assign`, { assigneeId })).task;
   }
-  const { data, household, me } = context(user, householdId);
+  const { data, household, isManager } = context(user, householdId);
+  requireManager(isManager, MESSAGES.notManagerAssign);
   const current = findTask(household, taskId);
-  requireResponsible(current, me, MESSAGES.onlyResponsibleAssigns);
   if (current.status === "done") {
     throw new ApiError("done", MESSAGES.doneNoAssign, 409);
   }
@@ -266,23 +244,6 @@ export async function pickUpTask(user, householdId, taskId) {
   }
 
   Object.assign(current, { assigneeId: me.id, assigneeName: me.name, status: "assigned" });
-  save(data);
-  return delay(publicTask(current));
-}
-
-/** US8 4a–4b: the assignee gives their task back; it stays TO DO without an assignee. */
-export async function giveBackTask(user, householdId, taskId) {
-  if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "POST", `${taskPath(householdId, taskId)}/give-back`)).task;
-  }
-  const { data, household, me } = context(user, householdId);
-  const current = findTask(household, taskId);
-
-  if (current.status !== "assigned" || current.assigneeId !== me.id) {
-    throw new ApiError("not-assignee", MESSAGES.onlyAssigneeGivesBack, 403);
-  }
-
-  Object.assign(current, { assigneeId: null, assigneeName: null, status: "available" });
   save(data);
   return delay(publicTask(current));
 }
@@ -326,14 +287,14 @@ export async function markTaskDone(user, householdId, taskId, now = new Date()) 
   return delay({ task: publicTask(current), credited });
 }
 
-/** US9 4a–4c: the responsible manager returns a DONE task; the assignee stays, its cookies no longer count. */
+/** BR-TASK-17, 26, 32: a manager returns a DONE task; the assignee stays, its cookies no longer count. */
 export async function returnTask(user, householdId, taskId) {
   if (!USE_PLACEHOLDER_API) {
     return (await request(user, "POST", `${taskPath(householdId, taskId)}/return`)).task;
   }
-  const { data, household, me } = context(user, householdId);
+  const { data, household, isManager } = context(user, householdId);
+  requireManager(isManager, MESSAGES.onlyManagerReturns);
   const current = findTask(household, taskId);
-  requireResponsible(current, me, MESSAGES.onlyResponsibleReturns);
   if (current.status !== "done") {
     return delay(publicTask(current));
   }
@@ -343,6 +304,10 @@ export async function returnTask(user, householdId, taskId) {
     assignee.cookies = Math.max(0, assignee.cookies - (current.creditedCookies || 0));
   }
   household.completed = (household.completed || []).filter((item) => item.id !== current.id);
+  // BR-TASK-32: an assignee who left the household does not get the task back.
+  if (!assignee) {
+    Object.assign(current, { assigneeId: null, assigneeName: null });
+  }
   Object.assign(current, {
     status: current.assigneeId ? "assigned" : "available",
     creditedCookies: 0,

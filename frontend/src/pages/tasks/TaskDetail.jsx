@@ -4,14 +4,14 @@ import cookieIcon from "../../assets/cookie.svg";
 import Sheet from "../../components/Sheet";
 import { FormBanner } from "../../components/forms";
 import { initials } from "../../logic/format";
-import { assignTask, deleteTask, giveBackTask, handOverTask, markTaskDone, pickUpTask, returnTask } from "../../api/tasks";
+import { assignTask, deleteTask, markTaskDone, pickUpTask, returnTask } from "../../api/tasks";
 import { StatusChip } from "./TaskCard";
 import { announceCookiesChanged, completedText, detailDue, doneToast, isOverdue } from "./taskFormat";
 
 /*
  * HK-78 Task detail (design HK-77) and HK-84 status / assignment controls (design HK-83).
- * Actions follow US6–US9 as updated on 20.11.: the responsible manager edits, deletes, assigns,
- * hands over and returns the task; only the assignee marks it as done.
+ * Actions follow the Business Rules (section 2, HK-275): any manager edits, deletes, assigns and
+ * returns the task; only the assignee marks it as done; an assignee cannot give a task back.
  * Actions the resident may not take are not offered.
  */
 
@@ -93,39 +93,6 @@ function AssignSheet({ open, task, members, meId, busy, onCancel, onAssign }) {
   );
 }
 
-/** US6 4c–4d: choose another manager of the household who becomes responsible for the task. */
-function HandOverSheet({ open, task, managers, busy, onCancel, onHandOver }) {
-  const [choice, setChoice] = useState(null);
-  const chosen = managers.find((member) => member.id === choice);
-
-  return (
-    <Sheet open={open} onClose={onCancel} labelledBy="task-handover-title">
-      <h2 id="task-handover-title">Hand over responsibility</h2>
-      <div className="hk-tasks__sheet-task">
-        <strong>{task.title}</strong>
-      </div>
-      <div className="hk-people-pick" role="radiogroup" aria-label="Manager">
-        {managers.map((member) => (
-          <label key={member.id} className={choice === member.id ? "hk-person hk-person--on" : "hk-person"}>
-            <input type="radio" name="manager" value={member.id} checked={choice === member.id} onChange={() => setChoice(member.id)} />
-            <Avatar name={member.name} size="medium" />
-            <span>{member.name}</span>
-          </label>
-        ))}
-      </div>
-      <p className="hk-hint">They will edit, assign and return this task instead of you.</p>
-      <div className="hk-sheet__actions hk-sheet__actions--two">
-        <button type="button" className="hk-btn hk-btn--secondary" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="button" className="hk-btn hk-btn--primary" disabled={busy || !chosen} onClick={() => onHandOver(chosen)}>
-          {chosen ? `Hand over to ${chosen.name.split(" ")[0]}` : "Hand over"}
-        </button>
-      </div>
-    </Sheet>
-  );
-}
-
 function Fact({ label, children, extra }) {
   return (
     <div className="hk-fact">
@@ -148,7 +115,7 @@ function TaskDetail() {
   const backTo = `/tasks${query}`;
 
   const task = data.tasks.find((item) => item.id === taskId);
-  const { me, members } = data;
+  const { me, members, isManager } = data;
 
   if (!task) {
     return (
@@ -162,8 +129,6 @@ function TaskDetail() {
   }
 
   const isMine = task.assigneeId === me.id;
-  const isResponsible = task.managerId === me.id;
-  const otherManagers = members.filter((member) => member.roles.includes("manager") && member.id !== task.managerId);
   const overdue = isOverdue(task);
 
   const run = async (action, after) => {
@@ -195,7 +160,7 @@ function TaskDetail() {
 
   let actions = null;
   if (task.status === "available") {
-    actions = isResponsible ? (
+    actions = isManager ? (
       <div className="hk-tasks__actions hk-tasks__actions--two">
         <button type="button" className="hk-btn hk-btn--secondary" onClick={() => setSheet("assign")}>
           Assign
@@ -214,10 +179,7 @@ function TaskDetail() {
   } else if (task.status === "assigned" && isMine) {
     actions = (
       <>
-        <div className="hk-tasks__actions hk-tasks__actions--two">
-          <button type="button" className="hk-btn hk-btn--secondary" onClick={() => setSheet("giveback")}>
-            Give back
-          </button>
+        <div className="hk-tasks__actions">
           <button type="button" className="hk-btn hk-btn--primary" disabled={busy} onClick={markDone}>
             Mark as done
           </button>
@@ -226,15 +188,15 @@ function TaskDetail() {
       </>
     );
   } else if (task.status === "assigned") {
-    // US9 5a: only the assignee marks it as done; the responsible manager can still reassign it.
+    // BR-TASK-22: only the assignee marks it as done; a manager can still reassign it (BR-TASK-14).
     actions = (
       <div className="hk-tasks__note">
-        {isResponsible
+        {isManager
           ? `Only ${task.assigneeName} can mark this task as done.`
-          : "Only the responsible manager can hand this task over to someone else."}
+          : "Only a manager can hand this task over to someone else."}
       </div>
     );
-  } else if (task.status === "done" && isResponsible) {
+  } else if (task.status === "done" && isManager) {
     actions = (
       <>
         <div className="hk-tasks__note">A task with the status DONE cannot be edited. Return it first to make changes.</div>
@@ -248,7 +210,7 @@ function TaskDetail() {
   }
 
   const assigneeExtra =
-    isResponsible && task.status === "assigned" ? (
+    isManager && task.status === "assigned" ? (
       <button type="button" className="hk-link-btn" onClick={() => setSheet("assign")}>
         Reassign
       </button>
@@ -286,19 +248,6 @@ function TaskDetail() {
                   <small>Anyone can pick it up</small>
                 </span>
               </>
-            )}
-          </Fact>
-          <Fact label="Responsible">
-            {task.managerName ? (
-              <>
-                <Avatar name={task.managerName} />
-                <span>
-                  {task.managerName}
-                  {isResponsible && <small>you</small>}
-                </span>
-              </>
-            ) : (
-              <span>—</span>
             )}
           </Fact>
           {task.status === "done" ? (
@@ -342,16 +291,11 @@ function TaskDetail() {
 
         {actions}
 
-        {isResponsible && task.status !== "done" && (
+        {isManager && task.status !== "done" && (
           <div className="hk-tasks__manage">
             <Link className="hk-link-btn" to={`/tasks/${task.id}/edit${query}`}>
               Edit task
             </Link>
-            {otherManagers.length > 0 && (
-              <button type="button" className="hk-link-btn" onClick={() => setSheet("handover")}>
-                Hand over responsibility
-              </button>
-            )}
             <button type="button" className="hk-link-btn hk-link-btn--quiet" onClick={() => setSheet("delete")}>
               Delete task
             </button>
@@ -375,31 +319,6 @@ function TaskDetail() {
           }
         />
       )}
-      {sheet === "handover" && (
-        <HandOverSheet
-          open
-          task={task}
-          managers={otherManagers}
-          busy={busy}
-          onCancel={() => setSheet(null)}
-          onHandOver={(manager) =>
-            run(
-              () => handOverTask(user, householdId, task.id, manager.id),
-              () => showToast(`${manager.name} is now responsible for this task`)
-            )
-          }
-        />
-      )}
-      <ConfirmSheet
-        open={sheet === "giveback"}
-        title="Give this task back?"
-        text={`“${task.title}” becomes Available again. Anyone can pick it up, or the responsible manager can assign it.`}
-        cancel="Keep it"
-        confirm="Give back"
-        busy={busy}
-        onCancel={() => setSheet(null)}
-        onConfirm={() => run(() => giveBackTask(user, householdId, task.id), () => showToast("Task given back"))}
-      />
       <ConfirmSheet
         open={sheet === "return"}
         title="Return this task?"

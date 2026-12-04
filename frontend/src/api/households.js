@@ -12,7 +12,7 @@
  *   Household  { id, name, description, meId, members: Member[], tasks: Task[] }
  *              meId = id of the signed-in resident among the members (compare with it, not with the Clerk id)
  *   Member     { id, name, roles: ("owner"|"manager"|"housemate")[], cookies }
- *   Task       { id, title, description, assigneeId|null, assigneeName|null, managerId, managerName,
+ *   Task       { id, title, description, assigneeId|null, assigneeName|null,
  *                due: ISO date-time|null, cookies, status: "available"|"assigned"|"done", creditedCookies,
  *                completedAt, markedById }  — see api/tasks.js
  *   Invitation { code, householdId, householdName, invitedBy, memberCount, expiresAt }  — preview of a code (US3)
@@ -73,21 +73,8 @@ function withDoneTasks(data) {
   return data;
 }
 
-// Every task has a responsible manager (US5 8): the household owner, unless named in `managers`.
-function withManagers(data, managers) {
-  data.households.forEach((household) => {
-    const owner = household.members.find((member) => member.roles.includes("owner"));
-    household.tasks.forEach((item) => {
-      const manager = household.members.find((member) => member.id === managers[item.id]) || owner;
-      Object.assign(item, { managerId: manager.id, managerName: manager.name });
-    });
-  });
-  return data;
-}
-
 function demoData() {
-  // Ron is responsible for two Gryffindor tasks, so Harry (owner) also sees tasks he cannot change.
-  return withManagers(withDoneTasks({
+  return withDoneTasks({
     households: [
       {
         id: "hh-private-drive",
@@ -155,7 +142,7 @@ function demoData() {
       { code: "HK-Q3T8-1X", householdId: "hh-gryffindor", invitedBy: "Harry Potter", expiresAt: daysFromNow(2) },
       { code: "HK-B7RW-3X", householdId: "hh-burrow", invitedBy: "Molly W.", expiresAt: daysFromNow(5) }
     ]
-  }), { g2: "demo-ron", g4: "demo-ron", gc1: "demo-ron" });
+  });
 }
 
 function load() {
@@ -465,7 +452,7 @@ function withoutRole(roles, role) {
  * action: "grant-manager" | "remove-manager" | "hand-over-owner"
  * Rules: the owner is always a manager (6a); there is always exactly one owner (6b);
  * after a hand-over the new owner is also a manager and the previous owner stays a manager;
- * when the manager role is removed, the owner becomes the responsible manager of that housemate's tasks.
+ * when the manager role is removed, their assigned tasks stay with them (BR-HH-41).
  * Returns the updated household.
  */
 export async function changeRole(user, householdId, memberId, action) {
@@ -486,13 +473,8 @@ export async function changeRole(user, householdId, memberId, action) {
     if (target.roles.includes("owner")) {
       throw new ApiError("owner-must-be-manager", "The owner must always be a manager");
     }
+    // BR-HH-41: their assigned tasks stay with them.
     target.roles = withoutRole(target.roles, "manager");
-    household.tasks.forEach((item) => {
-      if (item.managerId === target.id) {
-        item.managerId = me.id;
-        item.managerName = me.name;
-      }
-    });
   } else if (action === "hand-over-owner") {
     if (target.id === me.id) {
       throw new ApiError("hand-over-first", "Hand over the owner role to another housemate first");

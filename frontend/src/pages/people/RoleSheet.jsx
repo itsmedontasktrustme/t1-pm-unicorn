@@ -125,7 +125,7 @@ function RoleSheet({ open, member, isSelf, householdId, householdName, onClose, 
               <Option
                 icon="−"
                 title="Remove manager role"
-                description={`${name} can still pick up and complete tasks. You become responsible for the tasks ${name} manages.`}
+                description={`${name} can still pick up and complete tasks, including the ones assigned now.`}
                 onClick={() => apply("remove-manager")}
                 disabled={busy}
               />
