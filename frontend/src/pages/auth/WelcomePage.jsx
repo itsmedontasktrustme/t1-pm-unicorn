@@ -7,6 +7,8 @@ import { LoadingState } from "../../components/states";
 import { FormBanner } from "../../components/forms";
 import { listPendingInvitations } from "../../api/households";
 import useResident from "../../logic/useResident";
+import useSignOut from "../../logic/useSignOut";
+import { useCurrentHousehold } from "../../logic/CurrentHousehold";
 import { initials } from "../../logic/format";
 
 /*
@@ -78,6 +80,11 @@ function WelcomePage() {
   const resident = preview ? PREVIEW_USER : user;
   const isNew = preview ? preview === "new" : isNewAccount(user);
   const pending = usePendingInvitations();
+  const signOut = useSignOut();
+  // HK-270: "Go to my household" only for a resident who belongs to a household,
+  // not by the age of the account (a returning resident may have left all households).
+  const { households } = useCurrentHousehold() || {};
+  const hasHouseholds = preview ? preview === "back" : Boolean(households?.length);
 
   if (!preview && (!isLoaded || !user)) {
     return (
@@ -99,7 +106,7 @@ function WelcomePage() {
           {isNew ? `Hi ${resident.firstName || name}, welcome home!` : `Welcome back, ${resident.firstName || name}!`}
         </p>
         <h1 className="hk-auth-card__title" id="welcome-title">
-          {isNew ? "Your account is ready" : "Where to next?"}
+          {isNew && !hasHouseholds ? "Your account is ready" : "Where to next?"}
         </h1>
 
         <div className="hk-profile-card">
@@ -121,14 +128,23 @@ function WelcomePage() {
         )}
 
         <p className="hk-auth-card__text">
-          {isNew ? "You’re not in a household yet. What would you like to do?" : "Pick up where you left off, or start something new."}
+          {hasHouseholds ? "Pick up where you left off, or start something new." : "You’re not in a household yet. What would you like to do?"}
         </p>
 
         <div className="hk-choices">
-          {!isNew && <Choice to="/home" icon={homeIcon} title="Go to my household" text="Open your tasks and cookies." />}
+          {hasHouseholds && <Choice to="/home" icon={homeIcon} title="Go to my household" text="Open your tasks and cookies." />}
           <Choice to="/household/new" icon={homeIcon} title="Create a household" text="You’ll be the owner and can invite others." />
           <Choice to="/household/join" icon={membersIcon} title="Join with an invitation" text="Got an invitation code from the owner? Enter it here." />
         </div>
+
+        {!preview && (
+          <p className="hk-auth-card__signout">
+            Not {resident.firstName || name}?{" "}
+            <button type="button" className="hk-link-btn" onClick={signOut}>
+              Sign out
+            </button>
+          </p>
+        )}
       </section>
     </GuestLayout>
   );

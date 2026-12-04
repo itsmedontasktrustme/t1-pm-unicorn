@@ -280,3 +280,8 @@
   appearance: none;
   cursor: pointer;
 }
+
+/* Settings (HK-271): a readable column, not the full content width on desktop. */
+.hk-settings__card {
+  max-width: 560px;
+}
