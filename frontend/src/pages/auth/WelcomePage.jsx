@@ -1,11 +1,8 @@
-import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import homeIcon from "../../assets/home-green.svg";
 import membersIcon from "../../assets/members-green.svg";
 import GuestLayout from "../../components/auth/GuestLayout";
 import { LoadingState } from "../../components/states";
-import { FormBanner } from "../../components/forms";
-import { listPendingInvitations } from "../../api/households";
 import useResident from "../../logic/useResident";
 import useSignOut from "../../logic/useSignOut";
 import { useCurrentHousehold } from "../../logic/CurrentHousehold";
@@ -14,32 +11,9 @@ import { initials } from "../../logic/format";
 /*
  * HK-57 Register view (design HK-56, US0 steps 8–9).
  * Shown after Google sign-in. A brand-new account gets "Your account is ready";
- * a returning resident gets "Welcome back". Both can create or join a household.
- *
- * US3 step 4 (HK-268): a resident who joined with a code sees "Pending invitation" here
- * until the owner accepts or rejects them.
+ * a returning resident gets "Welcome back". Both can create or join a household;
+ * "Go to my household" only for residents who belong to one (HK-270).
  */
-
-/** Households where the resident waits for the owner's answer; empty when it cannot be loaded. */
-function usePendingInvitations() {
-  const { user } = useResident();
-  const [pending, setPending] = useState([]);
-
-  useEffect(() => {
-    if (!user) {
-      return undefined;
-    }
-    let active = true;
-    listPendingInvitations(user)
-      .then((list) => active && setPending(list))
-      .catch(() => active && setPending([]));
-    return () => {
-      active = false;
-    };
-  }, [user]);
-
-  return pending;
-}
 
 const NEW_ACCOUNT_WINDOW_MS = 10 * 60 * 1000;
 
@@ -79,7 +53,6 @@ function WelcomePage() {
 
   const resident = preview ? PREVIEW_USER : user;
   const isNew = preview ? preview === "new" : isNewAccount(user);
-  const pending = usePendingInvitations();
   const signOut = useSignOut();
   // HK-270: "Go to my household" only for a resident who belongs to a household,
   // not by the age of the account (a returning resident may have left all households).
@@ -119,13 +92,6 @@ function WelcomePage() {
           </div>
           <span className="hk-profile-card__via">via Google</span>
         </div>
-
-        {pending.length > 0 && (
-          <FormBanner tone="info" title="Pending invitation">
-            {pending.map((item) => item.householdName).join(", ")} — waiting for the owner to accept you. You’ll see the
-            household as soon as you’re accepted.
-          </FormBanner>
-        )}
 
         <p className="hk-auth-card__text">
           {hasHouseholds ? "Pick up where you left off, or start something new." : "You’re not in a household yet. What would you like to do?"}

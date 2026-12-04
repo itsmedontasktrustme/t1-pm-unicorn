@@ -38,7 +38,7 @@ beforeEach(() => {
   resetPlaceholderData();
 });
 
-test("US2 5a: a housemate cannot invite and sees who can", async () => {
+test("BR-INV-01: a housemate cannot invite and sees who can", async () => {
   await renderPeople("hh-private-drive");
 
   expect(screen.getByText("Only the owner can invite residents to this household")).toBeInTheDocument();
@@ -46,23 +46,17 @@ test("US2 5a: a housemate cannot invite and sees who can", async () => {
   expect(screen.queryByRole("button", { name: /Invite resident/i })).not.toBeInTheDocument();
 });
 
-test("US2: the owner sees the household's code and creates a new one for 1–14 days", async () => {
+test("BR-INV-03 / 04 / 10: the owner sees the household's code and creates a new 7-day code that replaces it", async () => {
   await renderPeople("hh-gryffindor");
 
   expect(screen.getByText("HK-Q3T8-1X")).toBeInTheDocument();
+  expect(screen.queryByText(/Waiting for your answer/)).not.toBeInTheDocument();
 
   userEvent.click(screen.getByRole("button", { name: /New code/i }));
-  const days = screen.getByLabelText(/Valid for/i);
-  expect(days).toHaveValue(7);
+  expect(screen.queryByLabelText(/Valid for/i)).not.toBeInTheDocument();
+  expect(screen.getByText(/valid for 7 days and can be used once/)).toBeInTheDocument();
+  expect(screen.getByText("The household’s current code will stop working.")).toBeInTheDocument();
 
-  // US2 6a
-  userEvent.clear(days);
-  userEvent.type(days, "15");
-  userEvent.click(screen.getByRole("button", { name: /Create invitation/i }));
-  expect(screen.getByText("An invitation must be valid for 1 to 14 days")).toBeInTheDocument();
-
-  userEvent.clear(days);
-  userEvent.type(days, "3");
   userEvent.click(screen.getByRole("button", { name: /Create invitation/i }));
   await settle();
 
@@ -71,28 +65,6 @@ test("US2: the owner sees the household's code and creates a new one for 1–14 
   expect(screen.getByText(/Expires on/)).toBeInTheDocument();
   // The previous code stopped being valid.
   expect(screen.queryByText("HK-Q3T8-1X")).not.toBeInTheDocument();
-});
-
-test("US3 6–7: the owner accepts a resident who used the code", async () => {
-  await renderPeople("hh-gryffindor");
-
-  expect(screen.getByText("Waiting for your answer (1)")).toBeInTheDocument();
-  userEvent.click(screen.getByRole("button", { name: "Accept Neville L." }));
-  await settle();
-
-  expect(screen.getByText("Neville L. is now a housemate")).toBeInTheDocument();
-  expect(screen.queryByText(/Waiting for your answer/)).not.toBeInTheDocument();
-  expect(screen.getByText("Housemates (4)")).toBeInTheDocument();
-});
-
-test("US3 6a–6b: the owner rejects a resident who used the code", async () => {
-  await renderPeople("hh-gryffindor");
-
-  userEvent.click(screen.getByRole("button", { name: "Reject Neville L." }));
-  await settle();
-
-  expect(screen.getByText("Neville L. was rejected")).toBeInTheDocument();
-  expect(screen.getByText("Housemates (3)")).toBeInTheDocument();
 });
 
 test("US4 6a/6b: the owner's own role actions are disabled with the reasons", async () => {

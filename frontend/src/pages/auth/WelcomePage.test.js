@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import WelcomePage from "./WelcomePage";
 import { CurrentHouseholdProvider } from "../../logic/CurrentHousehold";
-import { listMyHouseholds, listPendingInvitations } from "../../api/households";
+import { listMyHouseholds } from "../../api/households";
 
 jest.mock("@clerk/react", () => ({
   useUser: () => ({ isLoaded: false, isSignedIn: false, user: null }),
@@ -14,12 +14,7 @@ jest.mock("@clerk/react", () => ({
 
 jest.mock("../../api/households", () => {
   const actual = jest.requireActual("../../api/households");
-  return { ...actual, listMyHouseholds: jest.fn(), listPendingInvitations: jest.fn() };
-});
-
-// CRA resets mock implementations before every test.
-beforeEach(() => {
-  listPendingInvitations.mockResolvedValue([]);
+  return { ...actual, listMyHouseholds: jest.fn() };
 });
 
 async function settle(rounds = 4) {

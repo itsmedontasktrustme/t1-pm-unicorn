@@ -1,26 +1,25 @@
 /*
- * Invitations (US2 / US3 as updated on 20.11., HK-49 / HK-268).
- * - One invitation code per household, valid 1–14 days (7 by default); a new code replaces the old one.
- * - A resident who enters a valid code joins as an Invitee: they see "Pending invitation",
- *   not the household. The owner accepts (→ housemate) or rejects (→ removed) them.
+ * Invitations — Business Rules 1.3 (HK-273):
+ * - only the owner generates a code (BR-INV-01); it is valid 7 days from its creation (BR-INV-03)
+ * - a resident with a valid code becomes a housemate straight away, without approval (BR-INV-06)
+ * - a code can be used once (BR-INV-07); a housemate cannot use their household's code (BR-INV-08)
+ * - a household has at most one valid code: a new one replaces the previous one (BR-INV-10)
+ * - codes are never edited or deleted: used, replaced and expired ones stay as records (BR-INV-12, 16)
+ * Valid = the latest code of the household, not used and not expired.
  */
 const crypto = require("crypto");
 const database = require("../database");
-const { ApiError, badRequest, conflict, forbidden, notFound } = require("./errors");
+const { ApiError, conflict, forbidden, notFound } = require("./errors");
 const { findMembership, requireMembership } = require("./households");
 
-const DEFAULT_VALID_DAYS = 7;
-const MIN_VALID_DAYS = 1;
-const MAX_VALID_DAYS = 14;
+const VALID_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 const MESSAGES = {
   onlyOwner: "Only the owner can invite residents to this household",
-  validity: "An invitation must be valid for 1 to 14 days",
   invalid: "This invitation is invalid or has expired. Ask the owner for a new one.",
-  alreadyHousemate: "You are already a housemate of this household",
-  inviteeNotFound: "This resident is not waiting for your answer anymore."
+  alreadyHousemate: "You are already a housemate of this household"
 };
 
 function randomCode() {
@@ -45,38 +44,30 @@ async function requireOwner(householdId, residentId) {
 
 const toInvitation = (row) => ({ code: row.code, expiresAt: new Date(row.expiration_dt).toISOString() });
 
-async function listInvitees(householdId) {
-  const rows = await database("housemate as h")
-    .join("resident as r", "r.id", "h.resident_id")
-    .where({ "h.household_id": householdId, "h.status": "invitee" })
-    .orderBy("h.create_dt")
-    .select("r.id", "r.name", "h.create_dt");
-  return rows.map((row) => ({ id: String(row.id), name: row.name, joinedAt: new Date(row.create_dt).toISOString() }));
+/** The latest invitation of a household (query builder, so it can run in a transaction). */
+function latestInvitation(db, householdId) {
+  return db("invitation").where({ household_id: householdId }).orderBy("id", "desc").first();
 }
 
-/** Owner: the current (still valid) code and the residents waiting for an answer. */
+function isValid(row, latest, now = new Date()) {
+  return Boolean(row) && !row.used_by && new Date(row.expiration_dt) > now && latest && latest.id === row.id;
+}
+
+/** BR-INV-04: the owner sees the valid invitation with its expiry date (null when there is none). */
 async function getInvitationState(householdId, residentId) {
   const { householdId: id } = await requireOwner(householdId, residentId);
-  const row = await database("invitation").where({ household_id: id }).where("expiration_dt", ">", new Date()).first();
-  return { invitation: row ? toInvitation(row) : null, invitees: await listInvitees(id) };
+  const latest = await latestInvitation(database, id);
+  return { invitation: isValid(latest, latest) ? toInvitation(latest) : null };
 }
 
-/** US2 steps 3–8: new code for the household; the previous one stops being valid. */
-async function createInvitation(householdId, residentId, validDays = DEFAULT_VALID_DAYS) {
+/** BR-INV-02 / 03 / 10: a new code, valid 7 days; it replaces the previous one, which stays as a record. */
+async function createInvitation(householdId, residentId) {
   const { householdId: id } = await requireOwner(householdId, residentId);
-  const days = validDays === undefined || validDays === null || validDays === "" ? DEFAULT_VALID_DAYS : Number(validDays);
-  if (!Number.isInteger(days) || days < MIN_VALID_DAYS || days > MAX_VALID_DAYS) {
-    throw badRequest(MESSAGES.validity, "invalid", { validDays: MESSAGES.validity });
-  }
-
-  const expiration = new Date(Date.now() + days * DAY_MS);
+  const expiration = new Date(Date.now() + VALID_DAYS * DAY_MS);
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = randomCode();
     try {
-      await database.transaction(async (trx) => {
-        await trx("invitation").where({ household_id: id }).delete();
-        await trx("invitation").insert({ household_id: id, code, created_by: residentId, expiration_dt: expiration });
-      });
+      await database("invitation").insert({ household_id: id, code, created_by: residentId, expiration_dt: expiration });
       return { code, expiresAt: expiration.toISOString() };
     } catch (error) {
       if (error?.code !== "ER_DUP_ENTRY") {
@@ -87,23 +78,28 @@ async function createInvitation(householdId, residentId, validDays = DEFAULT_VAL
   throw new ApiError(500, "server", "Could not create a unique invitation code.");
 }
 
-async function findValidInvitation(code) {
-  const row = await database("invitation as i")
+/** A valid invitation by its code, with the household and who created it; otherwise BR-INV-06. */
+async function findValidInvitation(db, code, { lock = false } = {}) {
+  let query = db("invitation as i")
     .join("household as hh", "hh.id", "i.household_id")
     .leftJoin("resident as r", "r.id", "i.created_by")
     .where("i.code", normalizeCode(code))
-    .where("i.expiration_dt", ">", new Date())
     .select("i.*", "hh.name as household_name", "r.name as invited_by")
     .first();
-  if (!row) {
+  if (lock) {
+    query = query.forUpdate();
+  }
+  const row = await query;
+  const latest = row ? await latestInvitation(db, row.household_id) : null;
+  if (!isValid(row, latest)) {
     throw notFound(MESSAGES.invalid, "invitation-invalid");
   }
   return row;
 }
 
-/** US3 step 2: what the code is for, shown before joining. */
+/** BR-INV-05: before joining, the household and the owner who created the invitation. */
 async function previewInvitation(code) {
-  const row = await findValidInvitation(code);
+  const row = await findValidInvitation(database, code);
   const [{ count }] = await database("housemate")
     .where({ household_id: row.household_id, status: "member" })
     .count({ count: "*" });
@@ -117,60 +113,42 @@ async function previewInvitation(code) {
   };
 }
 
-/** US3 steps 2–4: join with a code → Invitee. */
+/**
+ * BR-INV-06 / 07 / 08: join with a valid code. Using the code and becoming a housemate happen in one
+ * transaction with the invitation row locked, so two residents cannot both use the same code.
+ * A resident who left earlier joins again as a regular housemate without roles (BR-HH-59).
+ */
 async function joinWithCode(code, residentId) {
-  const row = await findValidInvitation(code);
-  const membership = await findMembership(row.household_id, residentId);
-  if (membership?.status === "member") {
-    throw conflict(MESSAGES.alreadyHousemate, "already-housemate");
-  }
-  if (!membership) {
-    try {
-      await database("housemate").insert({ household_id: row.household_id, resident_id: residentId, status: "invitee" });
-    } catch (error) {
-      if (error?.code !== "ER_DUP_ENTRY") {
-        throw error;
-      }
+  return database.transaction(async (trx) => {
+    const row = await findValidInvitation(trx, code, { lock: true });
+    const membership = await findMembership(row.household_id, residentId);
+    if (membership?.status === "member") {
+      throw conflict(MESSAGES.alreadyHousemate, "already-housemate");
     }
-  }
-  return { householdId: String(row.household_id), householdName: row.household_name, status: "invitee" };
-}
 
-/** US3 step 4: households where the resident waits for the owner's answer. */
-async function listPending(residentId) {
-  const rows = await database("housemate as h")
-    .join("household as hh", "hh.id", "h.household_id")
-    .where({ "h.resident_id": residentId, "h.status": "invitee" })
-    .orderBy("h.create_dt")
-    .select("hh.id", "hh.name", "h.create_dt");
-  return rows.map((row) => ({ householdId: String(row.id), householdName: row.name, joinedAt: new Date(row.create_dt).toISOString() }));
-}
+    const used = await trx("invitation")
+      .where({ id: row.id })
+      .whereNull("used_by")
+      .update({ used_by: residentId, used_dt: new Date() });
+    if (used === 0) {
+      throw notFound(MESSAGES.invalid, "invitation-invalid");
+    }
 
-/** US3 steps 6–7 / 6a–6b: the owner accepts (→ housemate) or rejects (→ removed) an invitee. */
-async function answerInvitee(householdId, inviteeId, answer, residentId) {
-  const { householdId: id } = await requireOwner(householdId, residentId);
-  if (!["accept", "reject"].includes(answer)) {
-    throw badRequest("Answer with accept or reject.");
-  }
-  const target = Number.isInteger(Number(inviteeId)) ? await findMembership(id, Number(inviteeId)) : null;
-  if (!target || target.status !== "invitee") {
-    throw notFound(MESSAGES.inviteeNotFound);
-  }
-  if (answer === "accept") {
-    await database("housemate").where({ id: target.housemateId }).update({ status: "member" });
-  } else {
-    await database("housemate").where({ id: target.housemateId }).delete();
-  }
-  return getInvitationState(id, residentId);
+    if (membership) {
+      await trx("housemate").where({ id: membership.housemateId }).update({ status: "member" });
+    } else {
+      await trx("housemate").insert({ household_id: row.household_id, resident_id: residentId, status: "member" });
+    }
+    return { id: String(row.household_id), name: row.household_name };
+  });
 }
 
 module.exports = {
   MESSAGES,
+  VALID_DAYS,
   normalizeCode,
   getInvitationState,
   createInvitation,
   previewInvitation,
-  joinWithCode,
-  listPending,
-  answerInvitee
+  joinWithCode
 };

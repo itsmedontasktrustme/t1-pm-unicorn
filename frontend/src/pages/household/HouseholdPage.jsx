@@ -195,7 +195,7 @@ function HouseholdPage() {
           {household.members.length === 1 && (
             <div className="hk-lonely">
               <span className="hk-lonely__hello">It’s just you for now</span>
-              <p>Create an invitation code and send it to them — you’ll accept them in People.</p>
+              <p>Create an invitation code and send it to them — it works once and for 7 days.</p>
             </div>
           )}
           {isOwner && (
