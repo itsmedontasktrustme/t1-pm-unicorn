@@ -1,5 +1,6 @@
 const { requireAuth } = require("../logic/auth");
 const { handle } = require("../logic/errors");
+const membership = require("../logic/membership");
 const { ensureResident, requireResident } = require("../logic/residents");
 
 function registerResidentEndpoints(app) {
@@ -18,6 +19,23 @@ function registerResidentEndpoints(app) {
     "/api/me",
     requireResident,
     handle(async (req) => ({ resident: req.resident }))
+  );
+
+  // HK-278 (BR-RES-08 … 11): what deleting the account would do, shown before confirming.
+  app.get(
+    "/api/me/deletion",
+    requireResident,
+    handle(async (req) => ({ deletion: await membership.accountDeletionPreview(Number(req.resident.id)) }))
+  );
+
+  // HK-278 (BR-RES-08 … 12): delete the account. Signing in again creates a new, empty account.
+  app.delete(
+    "/api/me",
+    requireResident,
+    handle(async (req) => {
+      await membership.deleteAccount(Number(req.resident.id));
+      return {};
+    })
   );
 }
 

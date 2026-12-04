@@ -7,6 +7,7 @@
  *   HK-64 Create household · HK-61 Household view · HK-67 Resident / housemate profile
  *   HK-52 Roles · HK-273 Invitations (7 days, single use, joining makes a housemate straight away)
  *   HK-88 / HK-91 History overview (completed tasks and cookies)
+ *   HK-278 Leaving, removing a housemate, deleting a household and the account (Business Rules 1.5, 1.6, BR-RES-08…12)
  *
  * Shapes:
  *   Household  { id, name, description, meId, members: Member[], tasks: Task[] }
@@ -19,6 +20,7 @@
  *   InvitationState { invitation: { code, expiresAt }|null }  — owner; codes are 7 days, single use (BR-INV)
  *   Membership { id, name, roles, cookies }  — one per household of the resident
  *   CompletedTask { id, title, memberId, markedById, completedAt: ISO, cookies }
+ *   AccountDeletion { blocking: {id, name}[], deleted: {id, name}[], left: {id, name}[] }  — preview (BR-RES-08…11)
  */
 
 import { ApiError, request, USE_PLACEHOLDER_API } from "./client";
@@ -503,7 +505,8 @@ function nameOf(household, memberId) {
   if (!memberId) {
     return "No assignee";
   }
-  return household.members.find((member) => member.id === memberId)?.name || "Former housemate";
+  const person = [...household.members, ...(household.former || [])].find((member) => member.id === memberId);
+  return person?.name || "Former housemate";
 }
 
 /**
@@ -530,7 +533,8 @@ export async function listHouseholdHistory(user, householdId) {
     }))
     .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
 
-  const totals = household.members
+  // BR-HH-55: residents who left still count with the cookies they got here.
+  const totals = [...household.members, ...(household.former || []).filter((person) => person.cookies > 0)]
     .map((member) => ({ id: member.id, name: member.name, cookies: member.cookies }))
     .sort((a, b) => b.cookies - a.cookies);
 
@@ -569,6 +573,144 @@ export async function listMyHistory(user) {
     perHousehold,
     completed
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// HK-278 Leaving, removing, deleting (Business Rules 1.5 / 1.6, BR-RES-08…12)
+// ---------------------------------------------------------------------------------------------
+
+export const MEMBERSHIP_MESSAGES = {
+  ownerCannotLeave: "The owner cannot leave the household. Hand over the owner role or delete the household first",
+  onlyOwnerRemoves: "Only the owner can remove a housemate",
+  noLongerHousemate: "This resident is no longer a housemate of this household",
+  onlyOwnerDeletes: "Only the owner can delete this household",
+  nameMismatch: "The household name does not match",
+  handOverFirst: "Hand over the owner role in your households first"
+};
+
+function memberContext(user, householdId) {
+  const { id } = residentOf(user);
+  const data = load();
+  const household = data.households.find((item) => item.id === householdId);
+  const me = household?.members.find((member) => member.id === id);
+  if (!household || !me) {
+    throw new ApiError("not-found", "Household not found.", 404);
+  }
+  return { data, household, me };
+}
+
+/** BR-HH-53 / 54 / 55: no longer a housemate, no roles, TO DO tasks lose the assignee; done tasks and cookies stay. */
+function dropMember(household, member) {
+  household.members = household.members.filter((item) => item.id !== member.id);
+  household.former = [...(household.former || []).filter((item) => item.id !== member.id), { id: member.id, name: member.name, cookies: member.cookies }];
+  household.tasks.forEach((item) => {
+    if (item.status === "assigned" && item.assigneeId === member.id) {
+      Object.assign(item, { assigneeId: null, assigneeName: null, status: "available" });
+    }
+  });
+}
+
+/** BR-HH-51 / 52: a housemate who is not the owner leaves the household. */
+export async function leaveHousehold(user, householdId) {
+  if (!USE_PLACEHOLDER_API) {
+    await request(user, "POST", `/households/${encodeURIComponent(householdId)}/leave`);
+    return;
+  }
+  const { data, household, me } = memberContext(user, householdId);
+  if (me.roles.includes("owner")) {
+    await delay();
+    throw new ApiError("owner-cannot-leave", MEMBERSHIP_MESSAGES.ownerCannotLeave, 409);
+  }
+  dropMember(household, me);
+  save(data);
+  await delay();
+}
+
+/** BR-HH-50 / 52 / 57: the owner removes a housemate. Returns the updated household. */
+export async function removeMember(user, householdId, memberId) {
+  if (!USE_PLACEHOLDER_API) {
+    const path = `/households/${encodeURIComponent(householdId)}/members/${encodeURIComponent(memberId)}`;
+    return (await request(user, "DELETE", path)).household;
+  }
+  const { data, household, me } = memberContext(user, householdId);
+  await delay();
+  if (!me.roles.includes("owner")) {
+    throw new ApiError("not-owner", MEMBERSHIP_MESSAGES.onlyOwnerRemoves, 403);
+  }
+  if (memberId === me.id) {
+    throw new ApiError("owner-cannot-leave", MEMBERSHIP_MESSAGES.ownerCannotLeave, 409);
+  }
+  const target = household.members.find((member) => member.id === memberId);
+  if (!target) {
+    throw new ApiError("not-housemate", MEMBERSHIP_MESSAGES.noLongerHousemate, 409);
+  }
+  dropMember(household, target);
+  save(data);
+  return { ...household, meId: me.id };
+}
+
+/** BR-HH-60…65: the owner deletes the household after typing its name. */
+export async function deleteHousehold(user, householdId, confirmName) {
+  if (!USE_PLACEHOLDER_API) {
+    await request(user, "DELETE", `/households/${encodeURIComponent(householdId)}`, { name: confirmName });
+    return;
+  }
+  const { data, household, me } = memberContext(user, householdId);
+  await delay();
+  if (!me.roles.includes("owner")) {
+    throw new ApiError("not-owner", MEMBERSHIP_MESSAGES.onlyOwnerDeletes, 403);
+  }
+  if (String(confirmName || "").trim() !== household.name) {
+    throw new ApiError("name-mismatch", MEMBERSHIP_MESSAGES.nameMismatch, 400, { name: MEMBERSHIP_MESSAGES.nameMismatch });
+  }
+  data.households = data.households.filter((item) => item.id !== household.id);
+  data.invitations = data.invitations.filter((item) => item.householdId !== household.id);
+  save(data);
+}
+
+function deletionPreview(data, residentId) {
+  const mine = data.households.filter((household) => isMember(household, residentId));
+  const pick = ({ id, name }) => ({ id, name });
+  const alone = (household) => household.members.length === 1;
+  const owns = (household) => household.members.find((member) => member.id === residentId).roles.includes("owner");
+  return {
+    blocking: mine.filter((household) => owns(household) && !alone(household)).map(pick),
+    deleted: mine.filter(alone).map(pick),
+    left: mine.filter((household) => !alone(household)).map(pick)
+  };
+}
+
+/** BR-RES-08…11: what deleting the account would do; `blocking` non-empty = not possible yet (BR-RES-09). */
+export async function getAccountDeletionPreview(user) {
+  if (!USE_PLACEHOLDER_API) {
+    return (await request(user, "GET", "/me/deletion")).deletion;
+  }
+  return delay(deletionPreview(load(), residentOf(user).id));
+}
+
+/** BR-RES-08…12: delete the account; sole-member households go with it, the others are left. */
+export async function deleteAccount(user) {
+  if (!USE_PLACEHOLDER_API) {
+    await request(user, "DELETE", "/me");
+    return;
+  }
+  const { id } = residentOf(user);
+  const data = load();
+  const preview = deletionPreview(data, id);
+  await delay();
+  if (preview.blocking.length > 0) {
+    throw new ApiError("owner-of-households", MEMBERSHIP_MESSAGES.handOverFirst, 409);
+  }
+  const deletedIds = new Set(preview.deleted.map((household) => household.id));
+  data.households = data.households.filter((household) => !deletedIds.has(household.id));
+  data.invitations = data.invitations.filter((item) => !deletedIds.has(item.householdId));
+  data.households.forEach((household) => {
+    const me = household.members.find((member) => member.id === id);
+    if (me) {
+      dropMember(household, me);
+    }
+  });
+  save(data);
 }
 
 /** Shared with api/tasks.js (same placeholder storage). Not part of the future HTTP API. */

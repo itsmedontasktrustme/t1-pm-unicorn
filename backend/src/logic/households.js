@@ -191,6 +191,7 @@ async function getMemberProfile(householdId, memberId, residentId) {
 module.exports = {
   MESSAGES,
   rolesOf,
+  cookiesByResident,
   listMembers,
   findMembership,
   requireMembership,

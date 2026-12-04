@@ -70,18 +70,20 @@ test("BR-INV-03 / 04 / 10: the owner sees the household's code and creates a new
 test("US4 6a/6b: the owner's own role actions are disabled with the reasons", async () => {
   await renderPeople("hh-gryffindor");
 
-  userEvent.click(screen.getByRole("button", { name: "Change role of Harry Potter" }));
+  userEvent.click(screen.getByRole("button", { name: "Manage Harry Potter" }));
 
   expect(screen.getByRole("button", { name: /Remove manager role/i })).toBeDisabled();
   expect(screen.getByText("The owner must always be a manager")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Give up owner role/i })).toBeDisabled();
   expect(screen.getByText("Hand over the owner role to another housemate first")).toBeInTheDocument();
+  // BR-HH-52: the owner cannot leave either.
+  expect(screen.getByRole("button", { name: /Leave household/i })).toBeDisabled();
 });
 
 test("US4: the owner grants the manager role", async () => {
   await renderPeople("hh-gryffindor");
 
-  userEvent.click(screen.getByRole("button", { name: "Change role of Hermione G." }));
+  userEvent.click(screen.getByRole("button", { name: "Manage Hermione G." }));
   userEvent.click(screen.getByRole("button", { name: /Grant manager role/i }));
   await settle();
 
@@ -92,7 +94,7 @@ test("US4: the owner grants the manager role", async () => {
 test("US4: after handing over ownership the previous owner stays a manager", async () => {
   await renderPeople("hh-gryffindor");
 
-  userEvent.click(screen.getByRole("button", { name: "Change role of Ron W." }));
+  userEvent.click(screen.getByRole("button", { name: "Manage Ron W." }));
   userEvent.click(screen.getByRole("button", { name: /Hand over owner role/i }));
   expect(screen.getByRole("heading", { name: "Hand over ownership?" })).toBeInTheDocument();
   userEvent.click(screen.getByRole("button", { name: "Hand over" }));
@@ -101,8 +103,22 @@ test("US4: after handing over ownership the previous owner stays a manager", asy
   expect(screen.getByText("Ron W. is now the owner")).toBeInTheDocument();
   // The former owner no longer manages invitations or roles.
   expect(screen.getByText("Only the owner can invite residents to this household")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Change role of/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Manage / })).not.toBeInTheDocument();
   // Harry and Ron are managers, Ron is the owner.
   expect(screen.getAllByText("Manager")).toHaveLength(2);
   expect(screen.getAllByText("Owner")).toHaveLength(1);
+});
+
+test("HK-278 BR-HH-50 / 54: the owner removes a housemate after seeing the consequences", async () => {
+  await renderPeople("hh-gryffindor");
+
+  userEvent.click(screen.getByRole("button", { name: "Manage Ron W." }));
+  userEvent.click(screen.getByRole("button", { name: /Remove from household/i }));
+  expect(screen.getByRole("heading", { name: "Remove Ron W.?" })).toBeInTheDocument();
+  expect(screen.getByText(/Completed tasks and cookies stay/i)).toBeInTheDocument();
+  userEvent.click(screen.getByRole("button", { name: "Remove" }));
+  await settle();
+
+  expect(screen.getByText("Ron W. was removed from Gryffindor Tower")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Manage Ron W." })).not.toBeInTheDocument();
 });

@@ -285,3 +285,36 @@
 .hk-settings__card {
   max-width: 560px;
 }
+
+/* HK-278: household and account cards stacked; actions side by side from tablet width. */
+.hk-settings {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.hk-settings__roles {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+.hk-settings__roles .hk-member__roles {
+  margin-top: 0;
+}
+
+.hk-settings__actions {
+  gap: var(--space-2);
+}
+
+@media (min-width: 768px) {
+  .hk-settings__actions {
+    grid-auto-flow: column;
+    justify-content: start;
+  }
+}
+
+.hk-settings__card a {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-bold);
+}

@@ -41,6 +41,28 @@
   background: var(--color-bg);
 }
 
+/* HK-278: actions that cannot be undone (delete, remove, leave) — only in a confirmation. */
+.hk-btn--danger {
+  background: var(--color-danger);
+  color: #ffffff;
+  border: var(--border-width) solid var(--color-danger);
+}
+
+.hk-btn--danger:hover {
+  background: #912018;
+}
+
+/* The entry point of such an action on a page: quiet, red text. */
+.hk-btn--danger-quiet {
+  background: var(--color-surface);
+  color: var(--color-danger);
+  border: var(--border-width) solid var(--color-border);
+}
+
+.hk-btn--danger-quiet:hover {
+  background: var(--color-danger-soft);
+}
+
 .hk-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -675,4 +697,62 @@ textarea.hk-field__control {
 
 .hk-group-label:first-of-type {
   margin-top: 0;
+}
+
+/* ---------- What an action will do (HK-278 confirmations) ---------- */
+
+.hk-consequences {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-small);
+}
+
+.hk-consequences li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.hk-consequences li::before {
+  content: "•";
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.hk-consequences__group {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-muted);
+}
+
+.hk-consequences__places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.hk-consequences__places li {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--color-surface-soft);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-small);
+}
+
+.hk-warn + .hk-consequences,
+.hk-warn + .hk-consequences__group {
+  margin-top: var(--space-3);
+}
+
+/* A confirmation with a field (HK-278 delete household): room between the field and the buttons. */
+.hk-sheet form .hk-sheet__actions {
+  margin-top: var(--space-4);
 }

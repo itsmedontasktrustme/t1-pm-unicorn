@@ -5,7 +5,7 @@
  * The activity log of the frontend (logic/history.js, table `history`) is something else.
  */
 const database = require("../database");
-const { listMembers, listMyHouseholds, requireMembership } = require("./households");
+const { cookiesByResident, listMembers, listMyHouseholds, requireMembership } = require("./households");
 
 function completedQuery() {
   return database("task as t")
@@ -48,18 +48,24 @@ function toCompleted(row) {
 /** HK-91 (US10 steps 2–5): completed tasks of a household and every housemate's cookies. */
 async function householdHistory(householdId, residentId) {
   const { householdId: id } = await requireMembership(householdId, residentId);
-  const [household, rows, members] = await Promise.all([
+  const [household, rows, members, cookies] = await Promise.all([
     database("household").where({ id }).first(),
     completedQuery().where("t.household_id", id),
-    listMembers(id)
+    listMembers(id),
+    cookiesByResident(id)
   ]);
+  // BR-HH-55: residents who left still count with the cookies they got here, under their nickname.
+  const memberIds = new Set(members.map((member) => member.id));
+  const formerIds = Object.keys(cookies).filter((key) => !memberIds.has(key) && cookies[key] > 0);
+  const former = formerIds.length ? await database("resident").whereIn("id", formerIds).select("id", "name") : [];
   return {
     meId: String(residentId),
     householdName: household.name,
     completed: rows.map(toCompleted),
-    totals: members
-      .map(({ id: memberId, name, cookies }) => ({ id: memberId, name, cookies }))
-      .sort((a, b) => b.cookies - a.cookies)
+    totals: [
+      ...members.map(({ id: memberId, name, cookies: count }) => ({ id: memberId, name, cookies: count })),
+      ...former.map((row) => ({ id: String(row.id), name: row.name, cookies: cookies[String(row.id)] }))
+    ].sort((a, b) => b.cookies - a.cookies)
   };
 }
 

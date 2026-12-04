@@ -15,7 +15,7 @@ import RoleChips from "../../components/ui/RoleChips";
  * People tab (design HK-47 / HK-50):
  * - Manage invitations (Business Rules 1.3, HK-273) — owner: the household's valid code (7 days, single use),
  *   Invite resident / New code; everybody else: "Only the owner can invite residents to this household" (BR-INV-01).
- * - HK-51 Manage roles (US4) — owner: "Change role" on every housemate (RoleSheet).
+ * - HK-51 Manage roles (US4) and HK-278 removing a housemate — owner: "Manage" on every housemate (RoleSheet).
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -224,10 +224,10 @@ function PeoplePage() {
                   <button
                     type="button"
                     className="hk-link-btn"
-                    aria-label={`Change role of ${member.name}`}
+                    aria-label={`Manage ${member.name}`}
                     onClick={() => setRoleMemberId(member.id)}
                   >
-                    Change role
+                    Manage
                   </button>
                 )
               : null
@@ -257,6 +257,7 @@ function PeoplePage() {
           isSelf={roleMemberId === household.meId}
           householdId={household.id}
           householdName={household.name}
+          assignedCount={household.tasks.filter((item) => item.status === "assigned" && item.assigneeId === roleMemberId).length}
           onClose={closeRole}
           onChanged={(message) => {
             setRoleMemberId(null);
