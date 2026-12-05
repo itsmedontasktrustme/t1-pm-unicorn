@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import HouseholdStartPage from "./HouseholdStartPage";
 import { CurrentHouseholdProvider } from "../../logic/CurrentHousehold";
-import { resetPlaceholderData } from "../../api/households";
+import { getInvitation, resetPlaceholderData } from "../../api/households";
 
 jest.mock("@clerk/react", () => ({
   useUser: () => ({ isLoaded: false, isSignedIn: false, user: null })
@@ -47,27 +47,29 @@ test("US1: creating a household opens the household home", async () => {
   expect(await screen.findByText("Household home")).toBeInTheDocument();
 });
 
-test("US3 1–4: a valid code shows the household; joining makes the resident wait for the owner", async () => {
+test("BR-INV-05 / 06: a valid code shows the household; joining opens it straight away", async () => {
   renderAt("/household/join?code=hk-b7rw-3x");
 
   expect(await screen.findByText("The Burrow")).toBeInTheDocument();
   expect(screen.getByText(/Invited by Molly W\./i)).toBeInTheDocument();
+  expect(screen.getByText("You’ll join as a housemate")).toBeInTheDocument();
 
   userEvent.click(screen.getByRole("button", { name: /Join household/i }));
-  expect(await screen.findByRole("heading", { name: "Pending invitation" })).toBeInTheDocument();
-  expect(screen.getByText(/Molly W\. \(owner\) will accept or reject you/)).toBeInTheDocument();
+  expect(await screen.findByText("Household home")).toBeInTheDocument();
 });
 
-test("US3 1: the code can be typed by hand", async () => {
+test("BR-INV-07: the code can be typed by hand and used only once", async () => {
   renderAt("/household/join");
 
   userEvent.type(screen.getByLabelText(/Invitation code/i), "HK-B7RW-3X");
   userEvent.click(screen.getByRole("button", { name: /Check code/i }));
   userEvent.click(await screen.findByRole("button", { name: /Join household/i }));
-  expect(await screen.findByRole("heading", { name: "Pending invitation" })).toBeInTheDocument();
+  expect(await screen.findByText("Household home")).toBeInTheDocument();
+
+  await expect(getInvitation(null, "HK-B7RW-3X")).rejects.toMatchObject({ code: "invitation-invalid" });
 });
 
-test("US3 2a: an expired invitation is rejected", async () => {
+test("BR-INV-06: an expired invitation is rejected", async () => {
   renderAt("/household/join?code=HK-4F9Q-2B");
 
   expect(await screen.findByText(/This invitation is invalid or has expired/i)).toBeInTheDocument();

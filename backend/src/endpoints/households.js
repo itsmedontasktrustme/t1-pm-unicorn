@@ -3,6 +3,7 @@ const { requireResident } = require("../logic/residents");
 const households = require("../logic/households");
 const roles = require("../logic/roles");
 const history = require("../logic/history-overview");
+const membership = require("../logic/membership");
 
 function registerHouseholdEndpoints(app) {
   const meId = (req) => Number(req.resident.id);
@@ -52,6 +53,36 @@ function registerHouseholdEndpoints(app) {
     handle(async (req) => {
       await roles.changeRole(req.params.householdId, req.params.memberId, req.body?.action, meId(req));
       return { household: await households.getHousehold(req.params.householdId, meId(req)) };
+    })
+  );
+
+  // HK-278 (US11, BR-HH-51 / 52): a housemate who is not the owner leaves the household.
+  app.post(
+    "/api/households/:householdId/leave",
+    requireResident,
+    handle(async (req) => {
+      await membership.leaveHousehold(req.params.householdId, meId(req));
+      return {};
+    })
+  );
+
+  // HK-278 (US11, BR-HH-50 / 57): the owner removes a housemate; answers with the updated household.
+  app.delete(
+    "/api/households/:householdId/members/:memberId",
+    requireResident,
+    handle(async (req) => {
+      await membership.removeHousemate(req.params.householdId, req.params.memberId, meId(req));
+      return { household: await households.getHousehold(req.params.householdId, meId(req)) };
+    })
+  );
+
+  // HK-278 (US12, BR-HH-60 / 61): the owner deletes the household; body { name } = the typed name.
+  app.delete(
+    "/api/households/:householdId",
+    requireResident,
+    handle(async (req) => {
+      await membership.deleteHousehold(req.params.householdId, req.body?.name, meId(req));
+      return {};
     })
   );
 

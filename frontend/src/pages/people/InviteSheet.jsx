@@ -1,12 +1,12 @@
 import { useState } from "react";
 import Sheet from "../../components/Sheet";
-import { FormBanner, FormField } from "../../components/forms";
-import { createInvitation, INVITATION_DAYS, validateValidDays } from "../../api/households";
+import { FormBanner } from "../../components/forms";
+import { createInvitation, INVITATION_VALID_DAYS } from "../../api/households";
 import useResident from "../../logic/useResident";
 
 /*
- * HK-48 / HK-49 / HK-268: create an invitation code (US2 as updated on 20.11.).
- * One code per household, valid 1–14 days (7 by default); a new code replaces the previous one.
+ * Create an invitation code (Business Rules 1.3, HK-273): valid 7 days, usable once;
+ * a new code replaces the household's previous one.
  */
 
 function formatDate(iso) {
@@ -15,8 +15,6 @@ function formatDate(iso) {
 
 function InviteSheet({ open, householdId, hasCode, onClose, onCreated, onCopy }) {
   const { user } = useResident();
-  const [days, setDays] = useState(String(INVITATION_DAYS.default));
-  const [daysError, setDaysError] = useState(null);
   const [created, setCreated] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -24,33 +22,20 @@ function InviteSheet({ open, householdId, hasCode, onClose, onCreated, onCopy })
   const close = () => {
     setCreated(null);
     setError(null);
-    setDaysError(null);
-    setDays(String(INVITATION_DAYS.default));
     setBusy(false);
     onClose();
   };
 
   const create = async () => {
-    // US2 6a
-    const validityError = validateValidDays(days);
-    setDaysError(validityError);
-    if (validityError) {
-      return;
-    }
-
     setBusy(true);
     setError(null);
     try {
-      const invitation = await createInvitation(user, householdId, Number(days));
+      const invitation = await createInvitation(user, householdId);
       setCreated(invitation);
       onCreated();
     } catch (createError) {
-      if (createError.fields?.validDays) {
-        setDaysError(createError.fields.validDays);
-      } else {
-        // US2 5a — only reachable if the role changed meanwhile.
-        setError(createError.code === "not-owner" ? createError.message : "We couldn’t create the invitation. Please try again.");
-      }
+      // BR-INV-01 — only reachable if the role changed meanwhile.
+      setError(createError.code === "not-owner" ? createError.message : "We couldn’t create the invitation. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -68,8 +53,7 @@ function InviteSheet({ open, householdId, hasCode, onClose, onCreated, onCopy })
             </button>
           </div>
           <span className="hk-share__expiry">
-            Expires on {formatDate(created.expiresAt)}. Send the code to the people you want to invite — you’ll accept or reject
-            them in People.
+            Expires on {formatDate(created.expiresAt)}. It can be used once — send it to the person you want to invite.
           </span>
         </div>
         <div className="hk-sheet__actions">
@@ -85,27 +69,11 @@ function InviteSheet({ open, householdId, hasCode, onClose, onCreated, onCopy })
     <Sheet open={open} onClose={close} labelledBy="invite-title">
       <h2 id="invite-title">Invite a resident</h2>
       {error && <FormBanner title={error} />}
-      <FormField
-        id="invite-days"
-        label="Valid for (days)"
-        required
-        hint={`From ${INVITATION_DAYS.min} to ${INVITATION_DAYS.max} days.`}
-        error={daysError}
-      >
-        <input
-          type="number"
-          inputMode="numeric"
-          min={INVITATION_DAYS.min}
-          max={INVITATION_DAYS.max}
-          step={1}
-          value={days}
-          onChange={(event) => setDays(event.target.value)}
-        />
-      </FormField>
-      <p className="hk-share__expiry">
-        {hasCode ? "The household’s current code will stop working. " : ""}
-        Anyone with the code can ask to join; you decide who becomes a housemate.
+      <p>
+        The code is valid for {INVITATION_VALID_DAYS} days and can be used once. The person who enters it becomes a housemate
+        straight away.
       </p>
+      {hasCode && <p className="hk-share__expiry">The household’s current code will stop working.</p>}
       <div className="hk-sheet__actions hk-sheet__actions--two">
         <button type="button" className="hk-btn hk-btn--secondary" onClick={close} disabled={busy}>
           Cancel

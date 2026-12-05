@@ -307,3 +307,14 @@
   font-weight: var(--font-weight-bold);
   color: var(--color-primary);
 }
+
+/* HK-271: sign out from the Welcome screen (BR-RES-03). */
+.hk-auth-card__signout {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.hk-auth-card__signout .hk-link-btn {
+  margin-left: 0;
+}

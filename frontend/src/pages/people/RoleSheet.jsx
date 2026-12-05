@@ -1,16 +1,16 @@
 import { useState } from "react";
 import Sheet from "../../components/Sheet";
 import { FormBanner } from "../../components/forms";
-import { changeRole } from "../../api/households";
+import { changeRole, MEMBERSHIP_MESSAGES, removeMember } from "../../api/households";
 import useResident from "../../logic/useResident";
 import { initials } from "../../logic/format";
 import RoleChips from "../../components/ui/RoleChips";
 import { trackAction } from "../../logic/HistoryTracker";
 
 /*
- * HK-51 Manage roles (design HK-50, US4).
- * Only allowed actions are offered. For the owner's own entry both actions are shown
- * disabled with the user-story texts, so errors 6a / 6b cannot happen.
+ * HK-51 Manage roles (design HK-50, US4) and HK-278 removing a housemate (Business Rules 1.5).
+ * Only allowed actions are offered. For the owner's own entry the actions are shown
+ * disabled with the rule texts (US4 6a / 6b, BR-HH-52), so those errors cannot happen.
  */
 
 
@@ -32,11 +32,14 @@ function Option({ icon, title, description, onClick, disabled = false }) {
   );
 }
 
-function RoleSheet({ open, member, isSelf, householdId, householdName, onClose, onChanged }) {
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+function RoleSheet({ open, member, isSelf, householdId, householdName, assignedCount = 0, onClose, onChanged }) {
   const { user } = useResident();
   const [step, setStep] = useState("options");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [gone, setGone] = useState(false);
 
   if (!member) {
     return null;
@@ -46,10 +49,36 @@ function RoleSheet({ open, member, isSelf, householdId, householdName, onClose, 
   const isManager = member.roles.includes("manager");
 
   const close = () => {
+    const wasGone = gone;
     setStep("options");
     setError(null);
+    setGone(false);
     setBusy(false);
-    onClose();
+    // BR-HH-57: they left meanwhile — refresh the list so they disappear.
+    if (wasGone) {
+      onChanged(null, { removed: true });
+    } else {
+      onClose();
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await removeMember(user, householdId, member.id);
+      trackAction("RoleSheet", user, "remove-member");
+      setStep("options");
+      setBusy(false);
+      onChanged(`${name} was removed from ${householdName}`, { removed: true });
+    } catch (removeError) {
+      setBusy(false);
+      if (removeError.code === "not-housemate") {
+        setGone(true);
+      } else {
+        setError(removeError.message || "We couldn’t remove the housemate. Please try again.");
+      }
+    }
   };
 
   const apply = async (action) => {
@@ -66,6 +95,49 @@ function RoleSheet({ open, member, isSelf, householdId, householdName, onClose, 
       setBusy(false);
     }
   };
+
+  if (step === "remove") {
+    return (
+      <Sheet open={open} onClose={close} labelledBy="remove-title" role="alertdialog">
+        <h2 id="remove-title">Remove {name}?</h2>
+        {error && <FormBanner title={error} />}
+        {gone ? (
+          <>
+            <FormBanner tone="info" title={MEMBERSHIP_MESSAGES.noLongerHousemate} />
+            <div className="hk-sheet__actions">
+              <button type="button" className="hk-btn hk-btn--secondary" onClick={close}>
+                Close
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>
+              {name} will no longer be a housemate of {householdName} and loses access to it straight away.
+            </p>
+            <ul className="hk-consequences">
+              <li>Their roles in this household end.</li>
+              <li>
+                {assignedCount > 0
+                  ? `${plural(assignedCount, "task")} assigned to them now ${assignedCount === 1 ? "goes" : "go"} back to TO DO without an assignee.`
+                  : "They have no tasks to do here right now."}
+              </li>
+              <li>Their completed tasks and cookies stay in the history under their name.</li>
+              <li>You can invite them again later.</li>
+            </ul>
+            <div className="hk-sheet__actions hk-sheet__actions--two">
+              <button type="button" className="hk-btn hk-btn--secondary" onClick={() => setStep("options")} disabled={busy}>
+                Cancel
+              </button>
+              <button type="button" className="hk-btn hk-btn--danger" onClick={remove} disabled={busy}>
+                {busy ? "Removing…" : "Remove"}
+              </button>
+            </div>
+          </>
+        )}
+      </Sheet>
+    );
+  }
 
   if (step === "confirm") {
     return (
@@ -118,6 +190,7 @@ function RoleSheet({ open, member, isSelf, householdId, householdName, onClose, 
             {/* US4 6a / 6b — explained up front instead of failing afterwards */}
             <Option icon="−" title="Remove manager role" description="The owner must always be a manager" disabled />
             <Option icon="★" title="Give up owner role" description="Hand over the owner role to another housemate first" disabled />
+            <Option icon="✕" title="Leave household" description={MEMBERSHIP_MESSAGES.ownerCannotLeave} disabled />
           </>
         ) : (
           <>
@@ -125,7 +198,7 @@ function RoleSheet({ open, member, isSelf, householdId, householdName, onClose, 
               <Option
                 icon="−"
                 title="Remove manager role"
-                description={`${name} can still pick up and complete tasks. You become responsible for the tasks ${name} manages.`}
+                description={`${name} can still pick up and complete tasks, including the ones assigned now.`}
                 onClick={() => apply("remove-manager")}
                 disabled={busy}
               />
@@ -143,6 +216,13 @@ function RoleSheet({ open, member, isSelf, householdId, householdName, onClose, 
               title="Hand over owner role"
               description={`${name} becomes the owner. You stay as a manager.`}
               onClick={() => setStep("confirm")}
+              disabled={busy}
+            />
+            <Option
+              icon="✕"
+              title="Remove from household"
+              description={`${name} loses access and roles here. Completed tasks and cookies stay.`}
+              onClick={() => setStep("remove")}
               disabled={busy}
             />
           </>

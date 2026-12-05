@@ -47,16 +47,16 @@ test("shows a housemate's roles, cookies, current and completed tasks", async ()
   expect(screen.getByText("Make roast for dinner")).toBeInTheDocument();
   expect(screen.getByText("Water the plants")).toBeInTheDocument();
   // The viewer is a housemate here — no role management.
-  expect(screen.queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Manage" })).not.toBeInTheDocument();
 });
 
-test("a new housemate shows empty states and the owner can change the role", async () => {
+test("a new housemate shows empty states and the owner can manage them", async () => {
   await renderProfile("hh-gryffindor", "demo-hermione");
 
   expect(screen.getByText("Nothing assigned yet")).toBeInTheDocument();
   expect(screen.getByText("Hermione can pick up an available task on the Task board.")).toBeInTheDocument();
   expect(screen.getByText(/No completed tasks yet/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Change role" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Manage" })).toBeInTheDocument();
 });
 
 test("opening your own id goes to your profile", async () => {
