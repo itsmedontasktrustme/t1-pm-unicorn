@@ -1,3 +1,9 @@
+/*
+ * Frontend activity log (table `history`: component / user / action), sent by the web app.
+ * It is a UI log for debugging and statistics only — NOT the business audit. The audit of domain
+ * changes is written by the backend itself (logic/audit.js, table audit_record, HK-276) and the
+ * completion history of tasks lives in task_completion; clients cannot write either of them.
+ */
 const database = require("../database");
 const { formatTimestamp } = require("./time");
 

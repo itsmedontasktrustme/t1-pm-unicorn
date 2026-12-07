@@ -3,10 +3,11 @@
  *
  * Roles: every member is a housemate; "owner" and "manager" are extra roles (housemate_role).
  * The frontend gets roles as ["owner", "manager"], ["manager"] or ["housemate"].
- * Cookies of a housemate = sum of credited cookies of their DONE tasks in that household (US9, US10).
- * Invitees (joined with a code, not accepted yet) are not members: they do not see the household.
+ * Cookies of a housemate = sum of the credited cookies of the latest completion records of the tasks
+ * that are DONE now in that household (BR-CK-05: no counter is stored, returned tasks do not count).
  */
 const database = require("../database");
+const { audit, quoted } = require("./audit");
 const { badRequest, notFound } = require("./errors");
 const { taskQuery, toTask } = require("./taskRows");
 
@@ -26,13 +27,14 @@ function rolesOf(roleList) {
 
 /** Cookies per resident in one household: { residentId: cookies }. */
 async function cookiesByResident(householdId) {
-  const rows = await database("task")
-    .where({ household_id: householdId, status: "done" })
-    .whereNotNull("assignee_id")
-    .groupBy("assignee_id")
-    .select("assignee_id")
-    .sum({ cookies: "credited_cookies" });
-  return Object.fromEntries(rows.map((row) => [String(row.assignee_id), Number(row.cookies) || 0]));
+  const rows = await database("task as t")
+    .join("task_completion as tc", "tc.id", "t.completion_id")
+    .where({ "t.household_id": householdId, "t.status": "done" })
+    .whereNotNull("tc.resident_id")
+    .groupBy("tc.resident_id")
+    .select("tc.resident_id")
+    .sum({ cookies: "tc.credited_cookies" });
+  return Object.fromEntries(rows.map((row) => [String(row.resident_id), Number(row.cookies) || 0]));
 }
 
 /** Members of a household (status member) with roles and cookies, owner first. */
@@ -107,7 +109,7 @@ function validateHousehold({ name, description }) {
   return { name: cleanName, description: cleanDescription || null };
 }
 
-/** US1: create a household; the creator becomes owner and manager. */
+/** US1: create a household; the creator becomes owner and manager (audit: household + housemate). */
 async function createHousehold(residentId, input) {
   const household = validateHousehold(input || {});
   return database.transaction(async (trx) => {
@@ -117,6 +119,9 @@ async function createHousehold(residentId, input) {
       { housemate_id: housemateId, role: "owner" },
       { housemate_id: housemateId, role: "manager" }
     ]);
+    const record = { actorId: residentId, householdId, operation: "create" };
+    await audit(trx, { ...record, entity: "household", entityId: householdId, action: `Created household ${quoted(household.name)}` });
+    await audit(trx, { ...record, entity: "housemate", entityId: housemateId, action: "Joined as the owner and a manager" });
     return { id: String(householdId), name: household.name, description: household.description || "" };
   });
 }
@@ -186,6 +191,7 @@ async function getMemberProfile(householdId, memberId, residentId) {
 module.exports = {
   MESSAGES,
   rolesOf,
+  cookiesByResident,
   listMembers,
   findMembership,
   requireMembership,

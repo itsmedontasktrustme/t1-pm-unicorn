@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useClerk } from "@clerk/react";
 import cookieIcon from "../../assets/cookie.svg";
 import homeIcon from "../../assets/home-green.svg";
 import { listMyMemberships } from "../../api/households";
 import { ApiErrorState, LoadingState } from "../../components/states";
 import { useCurrentHousehold } from "../../logic/CurrentHousehold";
-import { logSignOut } from "../../logic/authEvents";
+import useSignOut from "../../logic/useSignOut";
 import usePageLoadTracking from "../../logic/usePageLoadTracking";
 import useResident from "../../logic/useResident";
 import { initials } from "../../logic/format";
 import RoleChips from "../../components/ui/RoleChips";
+import DeleteAccountSheet from "../settings/DeleteAccountSheet";
 
 /*
  * HK-66 Resident profile view (design HK-65): the signed-in resident's own profile.
  * Name and email come from Google (via Clerk) and are not editable here.
  * Total cookies across all households follows US10.
+ * Sign out (HK-271) and delete the account (HK-278, BR-RES-08 — "in their profile").
  */
 
 
@@ -31,8 +32,7 @@ function GoogleMark() {
 }
 
 function ProfilePage() {
-  const { user, isDemo } = useResident();
-  const clerk = useClerk();
+  const { user } = useResident();
   const navigate = useNavigate();
   const { current, select } = useCurrentHousehold();
   const [memberships, setMemberships] = useState(null);
@@ -55,16 +55,8 @@ function ProfilePage() {
     };
   }, [user, reloadKey]);
 
-  const signOut = useCallback(async () => {
-    if (isDemo || !clerk?.signOut) {
-      navigate("/sign-in");
-      return;
-    }
-    // Log first: after signOut() there is no token to prove who signed out.
-    await logSignOut(user);
-    await clerk.signOut();
-    navigate("/sign-in", { replace: true });
-  }, [clerk, isDemo, navigate, user]);
+  const signOut = useSignOut();
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (error) {
     return <ApiErrorState error={error} text="We couldn’t load your profile. Check your connection and try again." onRetry={() => setReloadKey((key) => key + 1)} />;
@@ -98,6 +90,9 @@ function ProfilePage() {
           <div className="hk-id-card__actions">
             <button type="button" className="hk-btn hk-btn--secondary" onClick={signOut}>
               Sign out
+            </button>
+            <button type="button" className="hk-btn hk-btn--danger-quiet" onClick={() => setDeleteOpen(true)}>
+              Delete account
             </button>
           </div>
         </section>
@@ -148,6 +143,7 @@ function ProfilePage() {
           </Link>
         </section>
       </div>
+      <DeleteAccountSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} />
     </div>
   );
 }

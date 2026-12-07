@@ -1,5 +1,5 @@
 import React from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -66,14 +66,14 @@ test("HK-72: overdue tasks are marked and a manager can create tasks", async () 
   expect(screen.getByText("Overdue · was due yesterday")).toBeInTheDocument();
 });
 
-test("HK-84 / US8: a housemate picks up an Available task", async () => {
+test("BR-TASK-12 / 23: a housemate picks up an Available task and cannot give it back", async () => {
   await renderTasks("hh-private-drive", "/tasks/t2");
 
   userEvent.click(screen.getByRole("button", { name: "Pick up task" }));
   await settle();
 
   expect(screen.getByText("You picked up “Clean the toy room”")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Give back" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Give back" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Edit task" })).not.toBeInTheDocument();
 });
 
@@ -108,8 +108,9 @@ test("HK-75 / US5: a manager creates an Available task", async () => {
   expect(screen.getByText("Nobody yet")).toBeInTheDocument();
 });
 
-test("HK-81: a DONE task offers Return task to the responsible manager instead of Edit / Delete", async () => {
-  await renderTasks("hh-gryffindor", "/tasks/gc2");
+test("BR-TASK-17: a DONE task offers Return task to any manager instead of Edit / Delete", async () => {
+  // gc1 was completed by Ron; Harry is another manager.
+  await renderTasks("hh-gryffindor", "/tasks/gc1");
 
   expect(screen.getByText(/A task with the status DONE cannot be edited/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Return task" })).toBeInTheDocument();
@@ -117,24 +118,22 @@ test("HK-81: a DONE task offers Return task to the responsible manager instead o
   expect(screen.queryByRole("button", { name: "Delete task" })).not.toBeInTheDocument();
 });
 
-test("US6 / US9: another manager's task shows who is responsible and offers no changes", async () => {
+test("HK-275: any manager can change a task another manager works on; there is no responsible manager", async () => {
   await renderTasks("hh-gryffindor", "/tasks/g2");
 
-  expect(screen.getByText("Responsible")).toBeInTheDocument();
-  expect(screen.getAllByText("Ron W.").length).toBeGreaterThan(0);
-  expect(screen.getByText("Only the responsible manager can hand this task over to someone else.")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Edit task" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Reassign" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Responsible")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Hand over responsibility" })).not.toBeInTheDocument();
+  expect(screen.getByText("Only Ron W. can mark this task as done.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Edit task" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reassign" })).toBeInTheDocument();
 });
 
-test("US6 4c–4d: the responsible manager hands the task over to another manager", async () => {
-  await renderTasks("hh-gryffindor", "/tasks/g1");
+test("BR-TASK-22: a housemate sees someone else's task without actions", async () => {
+  await renderTasks("hh-private-drive", "/tasks/t1");
 
-  userEvent.click(screen.getByRole("button", { name: "Hand over responsibility" }));
-  userEvent.click(screen.getByRole("radio", { name: /Ron W\./ }));
-  userEvent.click(screen.getByRole("button", { name: "Hand over to Ron" }));
-  await settle();
-
-  expect(screen.getByText("Ron W. is now responsible for this task")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Edit task" })).not.toBeInTheDocument();
+  expect(screen.getByText("Only a manager can hand this task over to someone else.")).toBeInTheDocument();
+  // The list next to it has Harry's own task with a quick action; check the task panel only.
+  const panel = within(document.querySelector(".hk-tasks__panel"));
+  expect(panel.queryByRole("button", { name: "Mark as done" })).not.toBeInTheDocument();
+  expect(panel.queryByRole("link", { name: "Edit task" })).not.toBeInTheDocument();
 });

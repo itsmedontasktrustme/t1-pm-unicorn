@@ -23,7 +23,7 @@
   color: var(--color-text-muted);
 }
 
-/* Pending invitations */
+/* Invitation code */
 
 /* Link / code icon on the shared avatar circle */
 .hk-inv__kind {
@@ -48,25 +48,11 @@
   margin-left: auto;
 }
 
-/* Invitee waiting for the owner's answer (US3, HK-268): Reject / Accept on the right,
-   under the name on narrow phones. */
+/* Expiry line under the invitation code. */
 .hk-inv__meta {
   display: block;
 }
 
-.hk-invitee {
-  flex-wrap: wrap;
-}
-
-.hk-invitee__actions {
-  display: flex;
-  gap: var(--space-2);
-  margin-left: auto;
-}
-
-.hk-invitee__actions .hk-btn {
-  margin-left: 0;
-}
 
 /* Link | Code choice */
 .hk-choice-pair {

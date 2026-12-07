@@ -2,8 +2,6 @@ import {
   assignTask,
   createTask,
   deleteTask,
-  giveBackTask,
-  handOverTask,
   listTasks,
   markTaskDone,
   pickUpTask,
@@ -46,10 +44,8 @@ test("HK-73…HK-85: task functions call the backend", async () => {
   expect(request).toHaveBeenLastCalledWith(user, "DELETE", `${base}/5`);
 
   const calls = [
-    [() => handOverTask(user, "2", "5", "7"), "hand-over", { managerId: "7" }],
     [() => assignTask(user, "2", "5", "9"), "assign", { assigneeId: "9" }],
     [() => pickUpTask(user, "2", "5"), "pick-up"],
-    [() => giveBackTask(user, "2", "5"), "give-back"],
     [() => returnTask(user, "2", "5"), "return"]
   ];
   for (const [call, action, body] of calls) {

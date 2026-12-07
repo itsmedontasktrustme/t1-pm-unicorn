@@ -19,8 +19,8 @@ import { initials } from "../../logic/format";
 /*
  * HK-63 Create / join household view (design HK-62, US1 + US3).
  * /household/new          — create (US1)
- * /household/join[?code=] — join with an invitation code (US3): the resident becomes an Invitee
- *                           and sees “Pending invitation” until the owner accepts them
+ * /household/join[?code=] — join with an invitation code (US3, BR-INV-05 … 08): the resident
+ *                           becomes a housemate straight away
  */
 
 function formatDate(iso) {
@@ -119,12 +119,11 @@ function CreateForm({ onDone }) {
   );
 }
 
-function JoinFlow({ initialCode }) {
+function JoinFlow({ initialCode, onDone }) {
   const { user } = useResident();
   const navigate = useNavigate();
   const [code, setCode] = useState(initialCode || "");
   const [invitation, setInvitation] = useState(null);
-  const [pending, setPending] = useState(null);
   const [invalid, setInvalid] = useState(false);
   const [already, setAlready] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -166,7 +165,10 @@ function JoinFlow({ initialCode }) {
     setBusy(true);
     setFailed(false);
     try {
-      setPending(await joinWithCode(user, invitation.code));
+      // BR-INV-06: the code makes the resident a housemate straight away.
+      const household = await joinWithCode(user, invitation.code);
+      onDone(household, "joined");
+      return;
     } catch (joinError) {
       if (joinError.code === "invitation-invalid") {
         setInvitation(null);
@@ -182,31 +184,6 @@ function JoinFlow({ initialCode }) {
       setBusy(false);
     }
   };
-
-  if (pending) {
-    // US3 step 4: the resident is an Invitee until the owner accepts them.
-    return (
-      <>
-        <h1 className="hk-auth-card__title">Pending invitation</h1>
-        <div className="hk-invite">
-          <div className="hk-invite__icon">
-            <img src={homeIcon} alt="" />
-          </div>
-          <p className="hk-invite__name">{pending.householdName}</p>
-          <span className="hk-badge">Waiting for the owner</span>
-          <div className="hk-invite__meta">
-            {invitation?.invitedBy ? `${invitation.invitedBy} (owner)` : "The owner"} will accept or reject you. You’ll see the
-            household and its tasks as soon as you’re accepted.
-          </div>
-        </div>
-        <div className="hk-actions">
-          <button type="button" className="hk-btn hk-btn--primary" onClick={() => navigate("/welcome")}>
-            OK
-          </button>
-        </div>
-      </>
-    );
-  }
 
   if (invitation) {
     return (
@@ -228,7 +205,7 @@ function JoinFlow({ initialCode }) {
             {invitation.memberCount} {invitation.memberCount === 1 ? "housemate" : "housemates"} · code valid until{" "}
             {formatDate(invitation.expiresAt)}
           </div>
-          <span className="hk-badge">The owner accepts you before you join</span>
+          <span className="hk-badge">You’ll join as a housemate</span>
         </div>
         <div className="hk-actions">
           <button type="button" className="hk-btn hk-btn--primary" onClick={join} disabled={busy}>
@@ -297,7 +274,7 @@ function HouseholdStartPage({ mode }) {
       <section className="hk-auth-card hk-auth-card--left">
         <Tabs mode={mode} />
         {mode === "join" ? (
-          <JoinFlow key={searchParams.get("code") || "manual"} initialCode={searchParams.get("code")} />
+          <JoinFlow key={searchParams.get("code") || "manual"} initialCode={searchParams.get("code")} onDone={handleDone} />
         ) : (
           <CreateForm onDone={handleDone} />
         )}
