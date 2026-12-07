@@ -50,7 +50,8 @@ async function verifySessionToken(token, config = authConfig) {
   let claims;
   try {
     const verifyOptions = {
-      ...(config.jwtKey ? { jwtKey: config.jwtKey } : { secretKey: config.secretKey })
+      ...(config.jwtKey ? { jwtKey: config.jwtKey } : { secretKey: config.secretKey }),
+      ...(config.authorizedParties?.length ? { authorizedParties: config.authorizedParties } : {})
     };
 
     // Decode token to see what we're working with
