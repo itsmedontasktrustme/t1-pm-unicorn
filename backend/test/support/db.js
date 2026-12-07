@@ -1,30 +1,22 @@
 /*
- * Tests that need the database. They run against the MariaDB from DATABASE_* (docker compose
- * or a local server with db/schema + db/migrations applied) and are skipped when it is not reachable.
+ * Tests that need the database. DATABASE_* must point at an isolated database with the
+ * schema and migrations applied. Never silently skip these tests when that setup is missing.
  */
 const database = require("../../src/database");
 
-let available = null;
-
 async function databaseAvailable() {
-  if (available === null) {
-    try {
-      await database.raw("select 1");
-      available = true;
-    } catch {
-      available = false;
-    }
+  try {
+    await database.raw("select 1");
+    return true;
+  } catch (error) {
+    error.message = `Required test database is unavailable: ${error.message}`;
+    throw error;
   }
-  return available;
 }
 
-/** Call inside describe(): skips the whole block without a database. */
+/** Call inside describe(): fail the suite when its required database is unavailable. */
 function requireDatabase() {
-  before(async function() {
-    if (!(await databaseAvailable())) {
-      this.skip();
-    }
-  });
+  before(databaseAvailable);
 }
 
 /** A Clerk user id that is unique for this test run. */
