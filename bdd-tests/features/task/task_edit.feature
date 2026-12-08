@@ -1,4 +1,4 @@
-Feature: Task editing and responsibility
+Feature: Task editing and deletion
 
   Background:
     Given the following constants:
@@ -27,7 +27,6 @@ Feature: Task editing and responsibility
       | Task 1d | Household 1 | Tidy up           | Tidy the table             | Resident 1 |            |      +1d |    20:00 |       5 | Available |
       | Task 1e | Household 1 | Tidy up           | Tidy the table             | Resident 1 |            |          |          |       1 | Available |
       | Task 1f | Household 1 | Tidy up           | Tidy the table             | Resident 1 |            |          |          |     100 | Available |
-      | Task 1g | Household 1 | Tidy up           | Tidy the table             | Resident 2 |            |          |          |       5 | Available |
       | Task 2  | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |          |          |       5 | Assigned  |
       | Task 2a | Household 1 | Clean the kitchen | Tidy the table             | Resident 1 | Resident 3 |          |          |       5 | Assigned  |
       | Task 2b | Household 1 | Tidy up           | Clean the worktop and sink | Resident 1 | Resident 3 |          |          |       5 | Assigned  |
@@ -95,7 +94,7 @@ Feature: Task editing and responsibility
       | Task 3      | Task 3i    | cookies     | 1                          |
       | Task 3      | Task 3j    | cookies     | 100                        |
 
-  Scenario: Responsible manager cancels editing a task
+  Scenario: Manager cancels editing a task
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And a task "Task 1" exists
@@ -109,7 +108,7 @@ Feature: Task editing and responsibility
     Then task "Task 1" exists in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
 
-  Scenario: Delete confirmation dialog is displayed when responsible manager clicks Delete task
+  Scenario: Delete confirmation dialog is displayed when a manager clicks Delete task
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And a task "Task 1" exists
@@ -124,7 +123,7 @@ Feature: Task editing and responsibility
     And button "Delete task" is displayed
 
   @TC-US6-06
-  Scenario: Responsible manager deletes a TO DO task
+  Scenario: Manager deletes a TO DO task
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And a task "Task 1" exists
@@ -139,7 +138,7 @@ Feature: Task editing and responsibility
     And task "Task 1" does not exist in Homekeeper
     And task "Task 1" is not displayed in the task list for "Household 1"
 
-  Scenario: Responsible manager cancels deleting a task
+  Scenario: Manager cancels deleting a task
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And a task "Task 1" exists
@@ -153,59 +152,24 @@ Feature: Task editing and responsibility
     Then task "Task 1" exists in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
 
-  @TC-US6-09
-  Scenario: Hand over dialog is displayed and lists only other managers
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 1" exists
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/tasks"
-    And "Resident 1" opens task "Task 1"
-    And "Resident 1" clicks "Hand over responsibility"
-    Then message "Hand over responsibility" is displayed
-    And message "They will edit, assign and return this task instead of you." is displayed
-    And message "{Resident 2.name}" is displayed
-    And message "{Resident 3.name}" is not displayed
-    And button "Cancel" is displayed
-    And button "Hand over" is disabled
-
-  @TC-US6-10
-  Scenario: Responsible manager hands a task over to another manager
+  Scenario: Another manager edits a task created by someone else
     Given resident "Resident 1" exists
     And resident "Resident 2" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 3"
     And a task "Task 1" exists
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/tasks"
-    And "Resident 1" opens task "Task 1"
-    And "Resident 1" clicks "Hand over responsibility"
-    And "Resident 1" selects "Resident 2" as responsible manager
-    And "Resident 1" clicks "Hand over to {Resident 2.target}"
-    Then message "{Resident 2.name} is now responsible for this task" is displayed
-    And task "Task 1g" exists in Homekeeper
-    And button "Edit task" is not displayed
-    And button "Delete task" is not displayed
-    And button "Hand over responsibility" is not displayed
-
-  Scenario: Hand over responsibility is not displayed when there is no other manager
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/tasks"
-    And "Resident 1" opens task "Task 1"
-    Then button "Edit task" is displayed
-    And button "Delete task" is displayed
-    And button "Hand over responsibility" is not displayed
+    And "Resident 2" is signed in
+    And "Resident 2" selects "Household 1" in the household switcher
+    When "Resident 2" navigates to "/tasks"
+    And "Resident 2" opens task "Task 1"
+    And "Resident 2" clicks "Edit task"
+    And "Resident 2" sets task attribute "name" value to "{Task 1a.name}"
+    And "Resident 2" clicks "Save changes"
+    Then message "Saved" is displayed
+    And task "Task 1a" exists in Homekeeper
+    And task "Task 1a" is displayed in the task detail view for "Household 1"
 
   @TC-US6-11
-  Scenario: Owner becomes responsible when the current manager loses the manager role
+  Scenario: Removing the manager role leaves tasks unchanged
     Given resident "Resident 1" exists
     And resident "Resident 2" exists
     And resident "Resident 3" exists
@@ -214,15 +178,15 @@ Feature: Task editing and responsibility
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Change role" for resident "Resident 2"
+    And "Resident 1" clicks "Manage" for resident "Resident 2"
     And "Resident 1" clicks "Remove manager role"
     Then housemate "Housemate 3a" exists in Homekeeper
-    And task "Task 4" is managed by "Resident 1" and assigned to "Resident 3"
+    And task "Task 4" exists in Homekeeper
 
   # --- Negative scenarios ---
 
   @TC-US6-01 @TC-US6-02 @TC-US6-03
-  Scenario Outline: Responsible manager cannot save a task with invalid values
+  Scenario Outline: Manager cannot save a task with invalid values
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And a task "Task 1" exists
@@ -243,10 +207,10 @@ Feature: Task editing and responsibility
       | cookies   | 0                 | The number of cookies must be a whole number from 1 to 100  |
       | cookies   | 101               | The number of cookies must be a whole number from 1 to 100  |
       | cookies   | 2.5               | The number of cookies must be a whole number from 1 to 100  |
-      | due date  | -1d               | Due date can’t be in the past.                              |
+      | due date  | -1d               | The due date can’t be in the past                           |
 
   @TC-US6-05 @TC-US6-07
-  Scenario: Responsible manager cannot edit or delete a completed task
+  Scenario: Manager cannot edit or delete a completed task
     Given resident "Resident 1" exists
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
@@ -258,31 +222,23 @@ Feature: Task editing and responsibility
     Then message "A task with the status DONE cannot be edited. Return it first to make changes." is displayed
     And button "Edit task" is not displayed
     And button "Delete task" is not displayed
-    And button "Hand over responsibility" is not displayed
     And task "Task 5" exists in Homekeeper
 
-  @TC-US6-04 @TC-US6-08
-  Scenario Outline: Non-responsible housemate cannot edit, delete, or hand over a task
+  @TC-US6-08
+  Scenario: Housemate without the manager role cannot edit or delete a task
     Given resident "Resident 1" exists
-    And resident "Resident 2" exists
     And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
     And a task "Task 1" exists
-    And "<resident>" is signed in
-    And "<resident>" selects "Household 1" in the household switcher
-    When "<resident>" navigates to "/tasks"
-    And "<resident>" opens task "Task 1"
+    And "Resident 3" is signed in
+    And "Resident 3" selects "Household 1" in the household switcher
+    When "Resident 3" navigates to "/tasks"
+    And "Resident 3" opens task "Task 1"
     Then button "Edit task" is not displayed
     And button "Delete task" is not displayed
-    And button "Hand over responsibility" is not displayed
     And task "Task 1" exists in Homekeeper
 
-    Examples:
-      | resident   | comment                                 |
-      | Resident 2 | Another manager, not responsible        |
-      | Resident 3 | Ordinary housemate without manager role |
-
-  Scenario: Responsible manager sees an error when saving edits to a task concurrently marked as done
+  Scenario: Manager sees an error when saving edits to a task concurrently marked as done
     Given resident "Resident 1" exists
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
@@ -297,7 +253,7 @@ Feature: Task editing and responsibility
     And "Resident 1" clicks "Save changes"
     Then message "A task with the status DONE cannot be edited" is displayed
 
-  Scenario: Responsible manager sees an error when deleting a task concurrently marked as done
+  Scenario: Manager sees an error when deleting a task concurrently marked as done
     Given resident "Resident 1" exists
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"

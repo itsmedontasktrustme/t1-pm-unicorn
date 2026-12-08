@@ -106,7 +106,7 @@ Feature: Completing and returning a task
     Then task "Task 1a" is displayed in the task list for "Household 1"
     And task "Task 1a" is displayed in the task detail view for "Household 1"
 
-  Scenario: Responsible manager cancels returning a completed task
+  Scenario: Manager cancels returning a completed task
     Given resident "Resident 1" exists
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
@@ -124,26 +124,32 @@ Feature: Completing and returning a task
     Then task "Task 4" exists in Homekeeper
     And task "Task 4" is displayed in the task detail view for "Household 1"
 
-  Scenario: Responsible manager returns a completed task and its cookies stop counting
+  Scenario Outline: Manager returns a completed task and its cookies stop counting
     Given resident "Resident 1" exists
+    And resident "Resident 2" exists
     And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
     And a task "Task 4" exists
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/tasks?filter=done"
-    And "Resident 1" opens task "Task 4"
-    And "Resident 1" clicks "Return task"
+    And "<manager>" is signed in
+    And "<manager>" selects "Household 1" in the household switcher
+    When "<manager>" navigates to "/tasks?filter=done"
+    And "<manager>" opens task "Task 4"
+    And "<manager>" clicks "Return task"
     Then message "Return this task?" is displayed
-    When "Resident 1" clicks "Return task"
+    When "<manager>" clicks "Return task"
     Then message "Task returned" is displayed
     And task "Task 4a" exists in Homekeeper
     And task "Task 4a" is displayed in the task detail view for "Household 1"
-    When "Resident 1" signs out
+    When "<manager>" signs out
     And "Resident 3" signs in with Google
     And "Resident 3" selects "Household 1" in the household switcher
     And "Resident 3" navigates to "/home"
     Then the cookie total for "Resident 3" is "0"
+
+    Examples:
+      | manager    | comment                      |
+      | Resident 1 | Task creator / owner         |
+      | Resident 2 | Another manager in household |
 
   Scenario Outline: Only the latest completion determines the cookie award
     Given the following tasks:
@@ -207,23 +213,17 @@ Feature: Completing and returning a task
     Then button "Mark as done" is not displayed
     And task "Task 3" exists in Homekeeper
 
-  Scenario Outline: Non-responsible housemate cannot return a completed task
+  Scenario: Housemate without the manager role cannot return a completed task
     Given resident "Resident 1" exists
-    And resident "Resident 2" exists
     And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
     And a task "Task 4" exists
-    And "<resident>" is signed in
-    And "<resident>" selects "Household 1" in the household switcher
-    When "<resident>" navigates to "/tasks?filter=done"
-    And "<resident>" opens task "Task 4"
+    And "Resident 3" is signed in
+    And "Resident 3" selects "Household 1" in the household switcher
+    When "Resident 3" navigates to "/tasks?filter=done"
+    And "Resident 3" opens task "Task 4"
     Then button "Return task" is not displayed
     And task "Task 4" exists in Homekeeper
-
-    Examples:
-      | resident   | comment                              |
-      | Resident 2 | Another manager, not responsible     |
-      | Resident 3 | Assignee without manager role        |
 
   Scenario: Assignee sees an error when marking a task concurrently reassigned to someone else as done
     Given resident "Resident 1" exists

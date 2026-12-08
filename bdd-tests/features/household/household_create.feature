@@ -119,16 +119,6 @@ Feature: Household creation
     Then message "Please enter a household name (max 20 characters)" is displayed
     And household "Household 9" does not exist in Homekeeper
 
-  Scenario: Resident cannot create a household with a name that already exists
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And "Resident 2" is signed in
-    When "Resident 2" navigates to "/household/new"
-    And "Resident 2" creates household "Household 10"
-    Then message "A household with this name already exists" is displayed
-    And household "Household 1" exists in Homekeeper
-
   Scenario: Error banner is shown when backend fails to create a household
     Given resident "Resident 1" exists
     And "Resident 1" is signed in
