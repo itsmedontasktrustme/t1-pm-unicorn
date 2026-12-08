@@ -1,7 +1,10 @@
 Feature: Task creation
 
   Background:
-    Given the following Google accounts:
+    Given the following constants:
+      | name            | value                                                                                                 |
+      | tooLongTaskName | Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
+    And the following Google accounts:
       | alias      | name          | email                      |
       | Resident 1 | Petr Novák    | peter.newman@homekeeper.ci |
       | Resident 2 | Jana Nováková | jane.newman@homekeeper.ci  |
@@ -16,7 +19,6 @@ Feature: Task creation
       | Housemate 2 | Household 2 | Resident 2 | member  | owner, manager |
       | Housemate 3 | Household 1 | Resident 2 | member  | manager        |
       | Housemate 4 | Household 1 | Resident 3 | member  |                |
-      | Housemate 5 | Household 1 | Resident 3 | invitee |                |
     And the following tasks:
       | alias  | name                  | description                | due date | cookies | status    | assignee   |
       | Task 1 | Take out the rubbish  |                            |          |       1 | Available |            |
@@ -160,3 +162,57 @@ Feature: Task creation
     And "Resident 2" selects "Household 1" in the household switcher
     And "Resident 2" navigates to "/tasks?filter=mine"
     Then task "Task 9" is displayed in the task list for "Household 1"
+
+  # --- Negative scenarios ---
+
+  Scenario: Housemate without the manager role does not see the Create task button
+    Given resident "Resident 1" exists
+    And resident "Resident 3" exists
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    And "Resident 3" is signed in
+    And "Resident 3" selects "Household 1" in the household switcher
+    When "Resident 3" navigates to "/tasks"
+    Then button "+ Create task" is not displayed
+
+  Scenario: Housemate without the manager role cannot open the task creation form directly
+    Given resident "Resident 1" exists
+    And resident "Resident 3" exists
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    And "Resident 3" is signed in
+    And "Resident 3" selects "Household 1" in the household switcher
+    When "Resident 3" navigates to "/tasks/new"
+    Then message "Only a manager can create and edit tasks" is displayed
+
+  Scenario Outline: Manager cannot create a task with invalid values
+    Given resident "Resident 1" exists
+    And household "Household 1" exists with housemates "Housemate 1"
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" clicks "+ Create task"
+    And "Resident 1" sets task attribute "name" value to "<name>"
+    And "Resident 1" sets task attribute "cookies" value to "<cookies>"
+    And "Resident 1" sets task attribute "due date" value to "<dueDate>"
+    And "Resident 1" clicks "Create task"
+    Then message "<error>" is displayed
+    And message "The task was not saved." is displayed
+
+    Examples:
+      | name              | cookies | dueDate | error                                                      | comment             |
+      |                   | 1       |         | Please enter a task name (max 100 characters)              | Empty task name     |
+      | {tooLongTaskName} | 1       |         | Please enter a task name (max 100 characters)              | Name over 100 chars |
+      | Valid task        | 0       |         | The number of cookies must be a whole number from 1 to 100 | Cookies below 1     |
+      | Valid task        | 101     |         | The number of cookies must be a whole number from 1 to 100 | Cookies above 100   |
+      | Valid task        | 2.5     |         | The number of cookies must be a whole number from 1 to 100 | Non-integer cookies |
+      | Valid task        | 1       | -1d     | The due date can’t be in the past                          | Due date in past    |
+
+  Scenario: Manager cancels creating a task
+    Given resident "Resident 1" exists
+    And household "Household 1" exists with housemates "Housemate 1"
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" clicks "+ Create task"
+    And "Resident 1" sets task attribute "name" value to "{Task 1.name}"
+    And "Resident 1" clicks "Cancel"
+    Then task "Task 1" does not exist in Homekeeper

@@ -289,3 +289,19 @@ Then("no duplicate resident record is created", async function () {
 
   expect(rows).toHaveLength(1);
 });
+
+Then("resident {string} is anonymized in Homekeeper", async function (alias) {
+  const account = this.getAccount(alias);
+  const residentId = this.residentIds.get(alias);
+  expect(residentId, `No stored resident ID for "${alias}"`).toBeTruthy();
+
+  const [rows] = await this.db.execute(
+    "SELECT id, auth_user_id, name, email FROM resident WHERE id = ?",
+    [residentId]
+  );
+
+  expect(rows).toHaveLength(1);
+  expect(rows[0].auth_user_id).toBeNull();
+  expect(rows[0].email).toBeNull();
+  expect(rows[0].name).toBe((account.name || account.alternativeName).split(/\s+/)[0]);
+});

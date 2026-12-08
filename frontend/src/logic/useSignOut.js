@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useClerk } from "@clerk/react";
+import { useClerk } from "./clerk";
 import { useNavigate } from "react-router-dom";
 import { logSignOut } from "./authEvents";
 import useResident from "./useResident";

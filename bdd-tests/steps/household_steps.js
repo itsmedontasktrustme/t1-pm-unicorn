@@ -242,3 +242,11 @@ Then("details of household {string} are displayed", async function (householdAli
     await expect(this.page.locator(".brand-subtitle")).toHaveText(household.name);
   }
 });
+
+When("{string} enters confirmation household name {string}", async function (residentAlias, rawName) {
+  this.getAccount(residentAlias);
+  const name = this.resolvePlaceholders(rawName);
+  const input = this.page.locator("#delete-household-name");
+  await expect(input).toBeVisible();
+  await input.fill(name);
+});

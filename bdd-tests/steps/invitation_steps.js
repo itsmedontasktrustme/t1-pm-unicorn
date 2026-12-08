@@ -72,13 +72,6 @@ Given("invitation {string} exists", async function (invitationAlias) {
 
 // --- Actions ---
 
-When("{string} sets invitation validity to {string} days", async function (residentAlias, days) {
-  this.getAccount(residentAlias);
-  const daysInput = this.page.locator("#invite-days");
-  await expect(daysInput).toBeVisible();
-  await daysInput.fill(days);
-});
-
 When("{string} enters (the )invitation code {string}", async function (residentAlias, code) {
   this.getAccount(residentAlias);
   const resolvedCode = this.resolvePlaceholders(code);
@@ -93,7 +86,7 @@ Then("an invitation exists for {string} valid for {int} days", async function (h
   const householdId = await resolveHouseholdId(this, householdAlias);
 
   const [rows] = await this.db.execute(
-    "SELECT id, code, expiration_dt FROM invitation WHERE household_id = ?",
+    "SELECT id, code, expiration_dt, used_by FROM invitation WHERE household_id = ? AND used_by IS NULL ORDER BY id DESC LIMIT 1",
     [householdId]
   );
 
@@ -111,19 +104,14 @@ Then("the previous invitation code for {string} is replaced by a new valid code"
   const previousCode = this.previousInvitationCodes.get(householdAlias);
   expect(previousCode, `No previous invitation code stored for "${householdAlias}"`).toBeTruthy();
 
-  const [oldRows] = await this.db.execute(
-    "SELECT id FROM invitation WHERE code = ?",
-    [previousCode]
-  );
-  expect(oldRows).toHaveLength(0);
-
   const [rows] = await this.db.execute(
-    "SELECT id, code, expiration_dt FROM invitation WHERE household_id = ?",
+    "SELECT id, code, expiration_dt, used_by FROM invitation WHERE household_id = ? ORDER BY id DESC LIMIT 1",
     [householdId]
   );
   expect(rows).toHaveLength(1);
   expect(rows[0].code).not.toBe(previousCode);
   expect(rows[0].code).toMatch(CODE_PATTERN);
+  expect(rows[0].used_by).toBeNull();
   expect(new Date(rows[0].expiration_dt).getTime()).toBeGreaterThan(Date.now());
 
   await expect(this.page.locator(".hk-share__value")).toHaveText(rows[0].code);

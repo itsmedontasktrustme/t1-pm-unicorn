@@ -140,29 +140,45 @@ Given("a task {string} exists", async function (taskAlias) {
   const assigneeId = await resolveResidentId(this, task.assigneeAlias);
   const dueDate = task.resolvedDue || buildDueDate(task.dueRaw, task.dueTimeRaw);
   const isDone = task.status === "done";
-  const creditedCookies = isDone ? (task.creditedCookies ?? task.cookies) : 0;
-  const completedDt = isDone ? new Date() : null;
-  const completedBy = isDone ? (assigneeId || managerId) : null;
 
   const [result] = await this.db.execute(
-    `INSERT INTO task (household_id, name, description, due_dt, cookies, credited_cookies, status, manager_id, assignee_id, completed_dt, completed_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO task (household_id, name, description, due_dt, cookies, status, manager_id, assignee_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       householdId,
       task.name,
       task.description || null,
       dueDate,
       task.cookies,
-      creditedCookies,
       task.status,
       managerId,
-      assigneeId,
-      completedDt,
-      completedBy
+      assigneeId
     ]
   );
 
-  this.taskIds.set(taskAlias, result.insertId);
+  const taskId = result.insertId;
+  if (isDone) {
+    const creditedCookies = task.creditedCookies ?? task.cookies;
+    const [completionResult] = await this.db.execute(
+      `INSERT INTO task_completion (task_id, household_id, resident_id, cookies, due_dt, credited_cookies, completed_dt)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        taskId,
+        householdId,
+        assigneeId || managerId,
+        task.cookies,
+        dueDate,
+        creditedCookies,
+        new Date()
+      ]
+    );
+    await this.db.execute("UPDATE task SET completion_id = ? WHERE id = ?", [
+      completionResult.insertId,
+      taskId
+    ]);
+  }
+
+  this.taskIds.set(taskAlias, taskId);
 });
 
 When("{string} creates task {string}", async function (residentAlias, taskAlias) {
@@ -216,12 +232,24 @@ Then("task {string} exists in Homekeeper", async function (taskAlias) {
   const taskId = this.taskIds.get(taskAlias);
   if (taskId) {
     [rows] = await this.db.execute(
-      "SELECT id, name, description, due_dt, cookies, credited_cookies, status, manager_id, assignee_id FROM task WHERE id = ?",
+      `SELECT t.id, t.name, t.description, t.due_dt, t.cookies,
+              COALESCE(tc.credited_cookies, 0) AS credited_cookies,
+              t.status, t.manager_id, t.assignee_id
+         FROM task t
+         LEFT JOIN task_completion tc ON tc.id = t.completion_id
+        WHERE t.id = ?`,
       [taskId]
     );
   } else {
     [rows] = await this.db.execute(
-      "SELECT id, name, description, due_dt, cookies, credited_cookies, status, manager_id, assignee_id FROM task WHERE name = ? ORDER BY id DESC LIMIT 1",
+      `SELECT t.id, t.name, t.description, t.due_dt, t.cookies,
+              COALESCE(tc.credited_cookies, 0) AS credited_cookies,
+              t.status, t.manager_id, t.assignee_id
+         FROM task t
+         LEFT JOIN task_completion tc ON tc.id = t.completion_id
+        WHERE t.name = ?
+        ORDER BY t.id DESC
+        LIMIT 1`,
       [task.name]
     );
   }
@@ -357,13 +385,6 @@ Then(
   }
 );
 
-When("{string} confirms giving the task back", async function (residentAlias) {
-  this.getAccount(residentAlias);
-  const dialog = this.page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Give back" }).click();
-});
-
 When("{string} clicks {string} for task {string}", async function (residentAlias, label, taskAlias) {
   this.getAccount(residentAlias);
   const task = this.getTask(taskAlias);
@@ -494,16 +515,19 @@ Then("task {string} is displayed in the task detail view for {string}", async fu
     await expect(assigneeDd).toContainText("Anyone can pick it up");
   }
 
-  // Responsible manager
-  const isResponsible = Boolean(task.managerAlias && this.currentAccount && this.currentAccount.alias === task.managerAlias);
-  const responsibleDd = factRow("Responsible").locator("dd");
-  if (task.managerAlias) {
-    const manager = this.getAccount(task.managerAlias);
-    const managerName = manager.name || manager.alternativeName;
-    await expect(responsibleDd).toContainText(managerName);
-    if (isResponsible) {
-      await expect(responsibleDd).toContainText("you");
-    }
+  // Determine whether the currently signed-in user is a manager in this household
+  let isManager = false;
+  if (this.currentAccount) {
+    const householdId = await resolveHouseholdId(this, householdAlias);
+    const currentResidentId = await resolveResidentId(this, this.currentAccount.alias);
+    const [roleRows] = await this.db.execute(
+      `SELECT hr.role
+         FROM housemate hm
+         JOIN housemate_role hr ON hr.housemate_id = hm.id
+        WHERE hm.household_id = ? AND hm.resident_id = ? AND hr.role = 'manager'`,
+      [householdId, currentResidentId]
+    );
+    isManager = roleRows.length > 0;
   }
 
   // Due date & time (for non-done tasks)
@@ -520,7 +544,6 @@ Then("task {string} is displayed in the task detail view for {string}", async fu
 
   // Action & management buttons
   const pickUpButton = detail.getByRole("button", { name: "Pick up task" });
-  const giveBackButton = detail.getByRole("button", { name: "Give back" });
   const markDoneButton = detail.getByRole("button", { name: "Mark as done" });
   const assignButton = detail.getByRole("button", { name: "Assign", exact: true });
   const reassignButton = detail.getByRole("button", { name: "Reassign", exact: true });
@@ -530,9 +553,8 @@ Then("task {string} is displayed in the task detail view for {string}", async fu
 
   if (expectedStatus === "Available") {
     await expect(pickUpButton).toBeVisible();
-    await expect(giveBackButton).toHaveCount(0);
     await expect(markDoneButton).toHaveCount(0);
-    if (isResponsible) {
+    if (isManager) {
       await expect(assignButton).toBeVisible();
       await expect(editLink).toBeVisible();
       await expect(deleteButton).toBeVisible();
@@ -544,13 +566,11 @@ Then("task {string} is displayed in the task detail view for {string}", async fu
   } else if (expectedStatus === "Assigned") {
     await expect(pickUpButton).toHaveCount(0);
     if (isMine) {
-      await expect(giveBackButton).toBeVisible();
       await expect(markDoneButton).toBeVisible();
     } else {
-      await expect(giveBackButton).toHaveCount(0);
       await expect(markDoneButton).toHaveCount(0);
     }
-    if (isResponsible) {
+    if (isManager) {
       await expect(reassignButton).toBeVisible();
       await expect(editLink).toBeVisible();
       await expect(deleteButton).toBeVisible();
@@ -561,13 +581,12 @@ Then("task {string} is displayed in the task detail view for {string}", async fu
     }
   } else {
     await expect(pickUpButton).toHaveCount(0);
-    await expect(giveBackButton).toHaveCount(0);
     await expect(markDoneButton).toHaveCount(0);
     await expect(assignButton).toHaveCount(0);
     await expect(reassignButton).toHaveCount(0);
     await expect(editLink).toHaveCount(0);
     await expect(deleteButton).toHaveCount(0);
-    if (isResponsible) {
+    if (isManager) {
       await expect(returnButton).toBeVisible();
     } else {
       await expect(returnButton).toHaveCount(0);
@@ -615,15 +634,6 @@ Then("task {string} does not exist in Homekeeper", async function (taskAlias) {
   }
 
   expect(rows).toHaveLength(0);
-});
-
-When("{string} selects {string} as responsible manager", async function (actorAlias, managerAlias) {
-  this.getAccount(actorAlias);
-  const manager = this.getAccount(managerAlias);
-  const managerName = manager.name || manager.alternativeName;
-  const dialog = this.page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await dialog.locator("label.hk-person", { hasText: managerName }).click();
 });
 
 Then("the cookie total for {string} is {string}", async function (residentAlias, expectedTotal) {

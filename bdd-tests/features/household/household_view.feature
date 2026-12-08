@@ -18,7 +18,6 @@ Feature: Household selection and view
       | Housemate 4 | Household 2 | Resident 2 | member  | owner, manager |
       | Housemate 5 | Household 1 | Resident 1 | member  |                |
       | Housemate 6 | Household 2 | Resident 1 | member  |                |
-      | Housemate 7 | Household 1 | Resident 3 | invitee |                |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -138,15 +137,6 @@ Feature: Household selection and view
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     Then "welcome" page is displayed
-
-  Scenario: Pending invitee cannot view household details on the home page
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 7"
-    And "Resident 3" is signed in
-    When "Resident 3" navigates to "/home"
-    Then "welcome" page is displayed
-    And message "Pending invitation" is displayed
 
   Scenario: Error state is shown when backend fails to load household details
     Given resident "Resident 1" exists

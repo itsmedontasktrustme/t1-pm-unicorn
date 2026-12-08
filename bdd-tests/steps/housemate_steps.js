@@ -2,12 +2,17 @@ const { Given, Then } = require("@cucumber/cucumber");
 const { expect } = require("@playwright/test");
 
 async function resolveHouseholdAndResident(world, hm) {
-  const account = world.getAccount(hm.residentAlias);
-  const [residentRows] = await world.db.execute(
-    "SELECT id FROM resident WHERE auth_user_id = ?",
-    [account.sub]
-  );
-  expect(residentRows, `Resident "${hm.residentAlias}" must exist`).toHaveLength(1);
+  let residentId = world.residentIds.get(hm.residentAlias);
+  if (!residentId) {
+    const account = world.getAccount(hm.residentAlias);
+    const [residentRows] = await world.db.execute(
+      "SELECT id FROM resident WHERE auth_user_id = ?",
+      [account.sub]
+    );
+    expect(residentRows, `Resident "${hm.residentAlias}" must exist`).toHaveLength(1);
+    residentId = residentRows[0].id;
+    world.residentIds.set(hm.residentAlias, residentId);
+  }
 
   let householdId = world.householdIds.get(hm.householdAlias);
   if (!householdId) {
@@ -21,15 +26,15 @@ async function resolveHouseholdAndResident(world, hm) {
     world.householdIds.set(hm.householdAlias, householdId);
   }
 
-  return { householdId, residentId: residentRows[0].id };
+  return { householdId, residentId };
 }
 
 Given("the following housemates:", function (dataTable) {
   for (const row of dataTable.hashes()) {
     const alias = row.alias.trim();
     const status = (row.status || "member").trim();
-    if (!["member", "invitee"].includes(status)) {
-      throw new Error(`Invalid housemate status "${status}" for "${alias}". Expected "member" or "invitee".`);
+    if (status !== "member") {
+      throw new Error(`Invalid housemate status "${status}" for "${alias}". Expected "member".`);
     }
     const roles = (row.roles || "")
       .split(",")

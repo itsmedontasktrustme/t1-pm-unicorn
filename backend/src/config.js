@@ -24,7 +24,11 @@ module.exports = {
       ? readFileSync(process.env.CLERK_JWT_KEY_FILE).trim()
       : process.env.CLERK_JWT_KEY
         ? process.env.CLERK_JWT_KEY.replace(/\\n/g, "\n")
-        : null
+        : null,
+    authorizedParties: (process.env.CLERK_AUTHORIZED_PARTIES || "")
+      .split(",")
+      .map((party) => party.trim())
+      .filter(Boolean)
   },
   port: process.env.PORT || 81
   // if you're not using docker compose for local development, this will default to 81
