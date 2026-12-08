@@ -27,8 +27,9 @@ Feature: Housemate role management
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Change role" for "Resident 3"
+    And "Resident 1" clicks "Change role" for resident "Resident 3"
     And "Resident 1" clicks "Grant manager role"
     Then message "Tomáš Novák is now a manager" is displayed
     And resident "Resident 3" is a member of "Household 1" with roles "manager"
@@ -38,8 +39,9 @@ Feature: Housemate role management
     And resident "Resident 2" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 3"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Change role" for "Resident 2"
+    And "Resident 1" clicks "Change role" for resident "Resident 2"
     And "Resident 1" clicks "Remove manager role"
     Then message "Jana Nováková is no longer a manager" is displayed
     And resident "Resident 2" is a member of "Household 1" with roles ""
@@ -51,8 +53,9 @@ Feature: Housemate role management
     And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
     And a task "Task 1" exists
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Change role" for "Resident 2"
+    And "Resident 1" clicks "Change role" for resident "Resident 2"
     And "Resident 1" clicks "Remove manager role"
     Then message "Jana Nováková is no longer a manager" is displayed
     And resident "Resident 2" is a member of "Household 1" with roles ""
@@ -63,8 +66,9 @@ Feature: Housemate role management
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Change role" for "Resident 3"
+    And "Resident 1" clicks "Change role" for resident "Resident 3"
     And "Resident 1" clicks "Hand over owner role"
     Then message "Hand over ownership?" is displayed
     When "Resident 1" clicks "Hand over"
@@ -78,8 +82,9 @@ Feature: Housemate role management
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Change role" for "Resident 3"
+    And "Resident 1" clicks "Change role" for resident "Resident 3"
     And "Resident 1" clicks "Hand over owner role"
     Then message "Hand over ownership?" is displayed
     When "Resident 1" clicks "Cancel"
@@ -91,8 +96,9 @@ Feature: Housemate role management
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Change role" for "Resident 1"
+    And "Resident 1" clicks "Change role" for resident "Resident 1"
     Then button "Remove manager role" is disabled
     And message "The owner must always be a manager" is displayed
     And button "Give up owner role" is disabled
@@ -103,6 +109,7 @@ Feature: Housemate role management
     And resident "<resident>" exists
     And household "Household 1" exists with housemates "Housemate 1, <housemate>"
     And "<resident>" is signed in
+    And "<resident>" selects "Household 1" in the household switcher
     When "<resident>" navigates to "/people"
     Then message "Only the owner can change roles." is displayed
     And button "Change role" is not displayed
@@ -117,9 +124,10 @@ Feature: Housemate role management
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     And backend returns server error when changing a housemate role
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Change role" for "Resident 3"
+    And "Resident 1" clicks "Change role" for resident "Resident 3"
     And "Resident 1" clicks "Grant manager role"
     Then message "We couldn’t change the role. Please try again." is displayed
     And resident "Resident 3" is a member of "Household 1" with roles ""

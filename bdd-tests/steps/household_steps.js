@@ -102,38 +102,28 @@ Given("household {string} exists with housemates {string}", async function (hous
   }
 });
 
-Given("household {string} exists with owner {string}", async function (householdAlias, residentAlias) {
-  const household = this.getHousehold(householdAlias);
-  const account = this.getAccount(residentAlias);
-
-  const [residentRows] = await this.db.execute(
-    "SELECT id FROM resident WHERE auth_user_id = ?",
-    [account.sub]
-  );
-  expect(residentRows, `Resident "${residentAlias}" must exist before creating a household`).toHaveLength(1);
-  const residentId = residentRows[0].id;
-
-  const [hhResult] = await this.db.execute(
-    "INSERT INTO household (name, description) VALUES (?, ?)",
-    [household.name, household.description || null]
-  );
-  const householdId = hhResult.insertId;
-
-  const [hmResult] = await this.db.execute(
-    "INSERT INTO housemate (household_id, resident_id, status) VALUES (?, ?, ?)",
-    [householdId, residentId, "member"]
-  );
-  const housemateId = hmResult.insertId;
-
-  await this.db.execute(
-    "INSERT INTO housemate_role (housemate_id, role) VALUES (?, ?), (?, ?)",
-    [housemateId, "owner", housemateId, "manager"]
-  );
-
-  this.householdIds.set(householdAlias, householdId);
-});
-
 // --- Actions ---
+
+Given("{string} selects {string} in the household switcher", async function (residentAlias, householdAlias) {
+  this.getAccount(residentAlias);
+  const household = this.getHousehold(householdAlias);
+
+  const currentUrl = this.page.url();
+  if (!currentUrl || currentUrl.includes("/welcome") || currentUrl.includes("/sign-in") || currentUrl.includes("/household/")) {
+    await this.page.goto(`${this.baseUrl}/home`);
+  }
+
+  const switcher = this.page.getByLabel("Switch household");
+  const subtitle = this.page.locator(".brand-subtitle");
+
+  await expect(switcher.or(subtitle)).toBeVisible();
+
+  if ((await switcher.count()) > 0 && (await switcher.isVisible())) {
+    await switcher.selectOption({ label: household.name });
+  } else {
+    await expect(subtitle).toHaveText(household.name);
+  }
+});
 
 When("{string} creates household {string}", async function (residentAlias, householdAlias) {
   await submitHouseholdForm(this, residentAlias, householdAlias);
@@ -233,4 +223,22 @@ Then("household switcher lists {string} and {string}", async function (firstAlia
   const optionTexts = await switcher.locator("option").allTextContents();
   expect(optionTexts).toContain(first.name);
   expect(optionTexts).toContain(second.name);
+});
+
+Then("details of household {string} are displayed", async function (householdAlias) {
+  const household = this.getHousehold(householdAlias);
+
+  await expect(this.page.locator(".hk-household__head h2")).toHaveText(household.name);
+  if (household.description) {
+    await expect(this.page.locator(".hk-household__description")).toHaveText(household.description);
+  }
+  await expect(this.page.locator("#housemates-title")).toBeVisible();
+
+  const switcher = this.page.getByLabel("Switch household");
+  if ((await switcher.count()) > 0 && (await switcher.isVisible())) {
+    const selectedText = await switcher.locator("option:checked").textContent();
+    expect(selectedText).toBe(household.name);
+  } else {
+    await expect(this.page.locator(".brand-subtitle")).toHaveText(household.name);
+  }
 });
