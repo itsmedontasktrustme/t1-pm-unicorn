@@ -2,8 +2,7 @@ const { Given, When } = require("@cucumber/cucumber");
 
 const SERVER_ERROR_BODY = JSON.stringify({
   ok: false,
-  code: "server",
-  error: "Internal server error"
+  code: "server"
 });
 
 async function mockMethodServerError(page, method, urlPattern) {

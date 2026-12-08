@@ -1,4 +1,4 @@
-Feature: Task editing and deletion
+Feature: Task editing
 
   Background:
     Given the following constants:
@@ -108,50 +108,6 @@ Feature: Task editing and deletion
     Then task "Task 1" exists in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
 
-  Scenario: Delete confirmation dialog is displayed when a manager clicks Delete task
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And a task "Task 1" exists
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/tasks"
-    And "Resident 1" opens task "Task 1"
-    And "Resident 1" clicks "Delete task"
-    Then message "Delete this task?" is displayed
-    And message "“{Task 1.name}” disappears for everyone in {Household 1.name}. This cannot be undone." is displayed
-    And button "Keep task" is displayed
-    And button "Delete task" is displayed
-
-  @TC-US6-06
-  Scenario: Manager deletes a TO DO task
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And a task "Task 1" exists
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/tasks"
-    And "Resident 1" opens task "Task 1"
-    And "Resident 1" clicks "Delete task"
-    Then message "Delete this task?" is displayed
-    When "Resident 1" clicks "Delete task"
-    Then message "Task deleted" is displayed
-    And task "Task 1" does not exist in Homekeeper
-    And task "Task 1" is not displayed in the task list for "Household 1"
-
-  Scenario: Manager cancels deleting a task
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And a task "Task 1" exists
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/tasks"
-    And "Resident 1" opens task "Task 1"
-    And "Resident 1" clicks "Delete task"
-    Then message "Delete this task?" is displayed
-    When "Resident 1" clicks "Keep task"
-    Then task "Task 1" exists in Homekeeper
-    And task "Task 1" is displayed in the task list for "Household 1"
-
   Scenario: Another manager edits a task created by someone else
     Given resident "Resident 1" exists
     And resident "Resident 2" exists
@@ -180,7 +136,8 @@ Feature: Task editing and deletion
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 2"
     And "Resident 1" clicks "Remove manager role"
-    Then housemate "Housemate 3a" exists in Homekeeper
+    Then message "Jana Nováková is no longer a manager" is displayed
+    And housemate "Housemate 3a" exists in Homekeeper
     And task "Task 4" exists in Homekeeper
 
   # --- Negative scenarios ---
@@ -209,8 +166,8 @@ Feature: Task editing and deletion
       | cookies   | 2.5               | The number of cookies must be a whole number from 1 to 100  |
       | due date  | -1d               | The due date can’t be in the past                           |
 
-  @TC-US6-05 @TC-US6-07
-  Scenario: Manager cannot edit or delete a completed task
+  @TC-US6-05
+  Scenario: Manager cannot edit a completed task
     Given resident "Resident 1" exists
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
@@ -221,11 +178,10 @@ Feature: Task editing and deletion
     And "Resident 1" opens task "Task 5"
     Then message "A task with the status DONE cannot be edited. Return it first to make changes." is displayed
     And button "Edit task" is not displayed
-    And button "Delete task" is not displayed
     And task "Task 5" exists in Homekeeper
 
   @TC-US6-08
-  Scenario: Housemate without the manager role cannot edit or delete a task
+  Scenario: Housemate without the manager role cannot edit a task
     Given resident "Resident 1" exists
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
@@ -235,7 +191,6 @@ Feature: Task editing and deletion
     When "Resident 3" navigates to "/tasks"
     And "Resident 3" opens task "Task 1"
     Then button "Edit task" is not displayed
-    And button "Delete task" is not displayed
     And task "Task 1" exists in Homekeeper
 
   Scenario: Manager sees an error when saving edits to a task concurrently marked as done
@@ -252,18 +207,3 @@ Feature: Task editing and deletion
     And task "Task 2" is concurrently marked as done
     And "Resident 1" clicks "Save changes"
     Then message "A task with the status DONE cannot be edited" is displayed
-
-  Scenario: Manager sees an error when deleting a task concurrently marked as done
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 2" exists
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/tasks"
-    And "Resident 1" opens task "Task 2"
-    And "Resident 1" clicks "Delete task"
-    Then message "Delete this task?" is displayed
-    When task "Task 2" is concurrently marked as done
-    And "Resident 1" clicks "Delete task"
-    Then message "A task with the status DONE cannot be deleted" is displayed

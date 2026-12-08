@@ -408,6 +408,11 @@ When("task {string} is concurrently assigned to {string}", async function (taskA
   const task = this.getTask(taskAlias);
   const assigneeId = await resolveResidentId(this, assigneeAlias);
 
+  // Wait for the task to finish rendering on the page before mutating DB concurrently
+  await expect(
+    this.page.locator("article.hk-task .hk-task__title", { hasText: task.name }).first()
+  ).toBeVisible();
+
   let taskId = this.taskIds.get(taskAlias);
   if (!taskId) {
     const householdId = await resolveHouseholdId(this, task.householdAlias);
