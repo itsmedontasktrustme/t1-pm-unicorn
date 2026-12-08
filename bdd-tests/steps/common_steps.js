@@ -12,7 +12,7 @@ When("reloads the page", async function () {
 });
 
 async function getActiveScope(page) {
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
   if ((await dialog.count()) > 0 && (await dialog.first().isVisible())) {
     return dialog.last();
   }

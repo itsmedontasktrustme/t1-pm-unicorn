@@ -36,23 +36,6 @@ Feature: Invitation
     And button "Copy code" is displayed
     And an invitation exists for "Household 1" valid for 7 days
 
-  Scenario Outline: Owner creates an invitation with boundary validity
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Invite resident"
-    And "Resident 1" sets invitation validity to "<days>" days
-    And "Resident 1" clicks "Create invitation"
-    Then message "Invitation ready" is displayed
-    And an invitation exists for "Household 1" valid for <days> days
-
-    Examples:
-      | days |
-      |    1 |
-      |   14 |
-
   Scenario: Creating a new invitation replaces the previous code
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
@@ -62,11 +45,10 @@ Feature: Invitation
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "New code"
     Then message "The household’s current code will stop working." is displayed
-    When "Resident 1" sets invitation validity to "3" days
-    And "Resident 1" clicks "Create invitation"
+    When "Resident 1" clicks "Create invitation"
     Then message "Invitation ready" is displayed
     And the previous invitation code for "Household 1" is replaced by a new valid code
-    And an invitation exists for "Household 1" valid for 3 days
+    And an invitation exists for "Household 1" valid for 7 days
 
   Scenario: Owner creates a new invitation when the previous one has expired
     Given resident "Resident 1" exists
@@ -92,26 +74,6 @@ Feature: Invitation
     Then no invitation exists for "Household 1"
 
   # --- Negative scenarios ---
-
-  Scenario Outline: Owner cannot create an invitation with invalid validity
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And "Resident 1" is signed in
-    And "Resident 1" selects "Household 1" in the household switcher
-    When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Invite resident"
-    And "Resident 1" sets invitation validity to "<days>" days
-    And "Resident 1" clicks "Create invitation"
-    Then message "An invitation must be valid for 1 to 14 days" is displayed
-    And no invitation exists for "Household 1"
-
-    Examples:
-      | days |
-      |      |
-      |    0 |
-      |   -1 |
-      |   15 |
-      |  2.5 |
 
   Scenario Outline: Non-owner housemate cannot create an invitation
     Given resident "Resident 1" exists

@@ -6,9 +6,9 @@ const SERVER_ERROR_BODY = JSON.stringify({
   error: "Internal server error"
 });
 
-async function mockPostServerError(page, urlPattern) {
+async function mockMethodServerError(page, method, urlPattern) {
   await page.route(urlPattern, async (route) => {
-    if (route.request().method() === "POST") {
+    if (route.request().method() === method) {
       await route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -18,6 +18,10 @@ async function mockPostServerError(page, urlPattern) {
     }
     await route.continue();
   });
+}
+
+async function mockPostServerError(page, urlPattern) {
+  await mockMethodServerError(page, "POST", urlPattern);
 }
 
 Given("backend returns server error for resident households", async function () {
@@ -40,8 +44,12 @@ Given("backend returns server error when changing a housemate role", async funct
   await mockPostServerError(this.page, "**/api/households/*/members/*/role");
 });
 
-Given("backend returns server error when answering an invitee", async function () {
-  await mockPostServerError(this.page, "**/api/households/*/invitees/*/*");
+Given("backend returns server error when removing a housemate", async function () {
+  await mockMethodServerError(this.page, "DELETE", "**/api/households/*/members/*");
+});
+
+Given("backend returns server error when leaving a household", async function () {
+  await mockPostServerError(this.page, "**/api/households/*/leave");
 });
 
 Given("backend returns server error when loading household details", async function () {
@@ -61,5 +69,6 @@ When("backend recovers", async function () {
   await this.page.unroute("**/api/households/*/invitation");
   await this.page.unroute("**/api/invitations/join");
   await this.page.unroute("**/api/households/*/members/*/role");
-  await this.page.unroute("**/api/households/*/invitees/*/*");
+  await this.page.unroute("**/api/households/*/members/*");
+  await this.page.unroute("**/api/households/*/leave");
 });

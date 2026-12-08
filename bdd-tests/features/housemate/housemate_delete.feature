@@ -1,4 +1,4 @@
-Feature: Housemate removal and invitee rejection
+Feature: Housemate removal and leaving a household
 
   Background:
     Given the following Google accounts:
@@ -11,63 +11,96 @@ Feature: Housemate removal and invitee rejection
       | Household 1 | Novákovi      | Family house |
       | Household 2 | Byt Vinohrady |              |
     And the following housemates:
-      | alias       | household   | resident   | status  | roles          |
-      | Housemate 1 | Household 1 | Resident 1 | member  | owner, manager |
-      | Housemate 2 | Household 2 | Resident 2 | member  | owner, manager |
-      | Housemate 3 | Household 1 | Resident 2 | member  | manager        |
-      | Housemate 4 | Household 1 | Resident 3 | member  |                |
-      | Housemate 5 | Household 1 | Resident 3 | invitee |                |
+      | alias       | household   | resident   | status | roles          |
+      | Housemate 1 | Household 1 | Resident 1 | member | owner, manager |
+      | Housemate 2 | Household 2 | Resident 2 | member | owner, manager |
+      | Housemate 3 | Household 1 | Resident 2 | member | manager        |
+      | Housemate 4 | Household 1 | Resident 3 | member |                |
+    And the following tasks:
+      | alias   | household   | name             | description          | manager    | assignee   | cookies | status    |
+      | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 3 |       5 | Assigned  |
+      | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 1 |            |       5 | Available |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
 
-  Scenario: Owner rejects a pending invitee
+  Scenario: Owner removes a housemate from the household and their open tasks become available
     Given resident "Resident 1" exists
     And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 5"
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    And a task "Task 1" exists
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
-    Then message "Waiting for your answer (1)" is displayed
-    When "Resident 1" clicks "Reject" for resident "Resident 3"
-    Then message "Tomáš Novák was rejected" is displayed
-    And housemate "Housemate 5" does not exist in Homekeeper
+    And "Resident 1" clicks "Manage" for resident "Resident 3"
+    And "Resident 1" clicks "Remove from household"
+    Then message "Remove {Resident 3.name}?" is displayed
+    When "Resident 1" clicks "Remove"
+    Then message "{Resident 3.name} was removed from {Household 1.name}" is displayed
+    And housemate "Housemate 4" does not exist in Homekeeper
+    And task "Task 1a" exists in Homekeeper
 
-  Scenario: Rejected resident no longer sees pending invitation on welcome page
+  Scenario: Owner cancels removing a housemate from the household
     Given resident "Resident 1" exists
     And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 5"
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Reject" for resident "Resident 3"
-    And "Resident 1" signs out
-    And "Resident 3" signs in with Google
-    Then "welcome" page is displayed for resident "Resident 3"
-    And message "Pending invitation" is not displayed
+    And "Resident 1" clicks "Manage" for resident "Resident 3"
+    And "Resident 1" clicks "Remove from household"
+    Then message "Remove {Resident 3.name}?" is displayed
+    When "Resident 1" clicks "Cancel"
+    Then housemate "Housemate 4" exists in Homekeeper
+
+  Scenario: Housemate leaves a household from settings and their open tasks become available
+    Given resident "Resident 1" exists
+    And resident "Resident 3" exists
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    And a task "Task 1" exists
+    And "Resident 3" is signed in
+    And "Resident 3" selects "Household 1" in the household switcher
+    When "Resident 3" navigates to "/settings"
+    And "Resident 3" clicks "Leave household"
+    Then message "Leave {Household 1.name}?" is displayed
+    When "Resident 3" clicks "Leave household"
+    Then "welcome" page is displayed
+    And housemate "Housemate 4" does not exist in Homekeeper
+    And task "Task 1a" exists in Homekeeper
 
   # --- Negative scenarios ---
 
-  Scenario: Non-owner housemate cannot reject a pending invitee
+  Scenario: Owner cannot leave a household from settings
+    Given resident "Resident 1" exists
+    And household "Household 1" exists with housemates "Housemate 1"
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/settings"
+    Then button "Leave household" is disabled
+    And message "The owner cannot leave the household. Hand over the owner role or delete the household first" is displayed
+
+  Scenario: Non-owner housemate cannot remove another housemate
     Given resident "Resident 1" exists
     And resident "Resident 2" exists
     And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 5"
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
     And "Resident 2" is signed in
     And "Resident 2" selects "Household 1" in the household switcher
     When "Resident 2" navigates to "/people"
-    Then message "Only the owner can invite residents to this household" is displayed
-    And button "Reject" is not displayed
-    And housemate "Housemate 5" exists in Homekeeper
+    Then button "Manage" is not displayed
+    And housemate "Housemate 4" exists in Homekeeper
 
-  Scenario: Error toast is shown when backend fails to reject a pending invitee
+  Scenario: Error message is shown when backend fails to remove a housemate
     Given resident "Resident 1" exists
     And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 5"
+    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
-    And backend returns server error when answering an invitee
+    And backend returns server error when removing a housemate
     When "Resident 1" navigates to "/people"
-    And "Resident 1" clicks "Reject" for resident "Resident 3"
-    Then message "We couldn’t save your answer. Please try again." is displayed
-    And housemate "Housemate 5" exists in Homekeeper
+    And "Resident 1" clicks "Manage" for resident "Resident 3"
+    And "Resident 1" clicks "Remove from household"
+    Then message "Remove {Resident 3.name}?" is displayed
+    When "Resident 1" clicks "Remove"
+    Then message "We couldn’t remove the housemate. Please try again." is displayed
+    And housemate "Housemate 4" exists in Homekeeper
