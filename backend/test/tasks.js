@@ -26,7 +26,7 @@ describe("HK-73 / HK-76 / HK-79 / HK-82 / HK-85 tasks (US5–US9)", () => {
     household = (await owner.post("/api/households", { name: "The Burrow" })).body.household;
     base = `/api/households/${household.id}/tasks`;
     for (const resident of [ron, ginny]) {
-      await database("housemate").insert({ household_id: household.id, resident_id: resident.id, status: "member" });
+      await database("housemate").insert({ household_id: household.id, resident_id: resident.id });
     }
     await owner.post(`/api/households/${household.id}/members/${ron.id}/role`, { action: "grant-manager" });
   });

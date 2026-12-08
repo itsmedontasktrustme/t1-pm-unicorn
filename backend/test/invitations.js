@@ -11,7 +11,6 @@ describe("HK-49 / HK-268 invitations (US2, US3)", () => {
   let luna;
   let household;
   const invite = (by, body) => by.post(`/api/households/${household.id}/invitation`, body);
-  const answer = (by, invitee, verb) => by.post(`/api/households/${household.id}/invitees/${invitee.id}/${verb}`);
 
   beforeEach(async () => {
     owner = await signIn("Minerva McGonagall");
@@ -49,7 +48,7 @@ describe("HK-49 / HK-268 invitations (US2, US3)", () => {
 
     it("5a: only the owner can invite", async () => {
       const ron = await signIn("Ron Weasley");
-      await database("housemate").insert({ household_id: household.id, resident_id: ron.id, status: "member" });
+      await database("housemate").insert({ household_id: household.id, resident_id: ron.id });
       const res = await invite(ron, {});
       expect(res).to.have.status(403);
       expect(res.body.error).to.equal("Only the owner can invite residents to this household");
@@ -68,38 +67,17 @@ describe("HK-49 / HK-268 invitations (US2, US3)", () => {
       expect(res.body.invitation).to.include({ householdName: "Ravenclaw Tower", invitedBy: "Minerva McGonagall", memberCount: 1 });
     });
 
-    it("joins as an Invitee who sees Pending invitation but not the household", async () => {
+    it("joins immediately and consumes the code", async () => {
       const res = await luna.post("/api/invitations/join", { code });
-      expect(res.body.pending).to.include({ householdName: "Ravenclaw Tower", status: "invitee" });
-
-      expect((await luna.get("/api/me/pending")).body.pending.map((item) => item.householdName)).to.deep.equal(["Ravenclaw Tower"]);
-      expect((await luna.get("/api/households")).body.households).to.deep.equal([]);
-      expect(await luna.get(`/api/households/${household.id}`)).to.have.status(404);
-
-      const state = await owner.get(`/api/households/${household.id}/invitation`);
-      expect(state.body.invitees.map((item) => item.name)).to.deep.equal(["Luna Lovegood"]);
-      // Joining twice does not change anything.
-      expect(await luna.post("/api/invitations/join", { code })).to.have.status(200);
-    });
-
-    it("the owner accepts: the Invitee becomes a housemate", async () => {
-      await luna.post("/api/invitations/join", { code });
-      const res = await answer(owner, luna, "accept");
-      expect(res.body.invitees).to.deep.equal([]);
+      expect(res).to.have.status(200);
+      expect(res.body.household).to.include({ householdName: "Ravenclaw Tower" });
 
       expect((await luna.get("/api/me/pending")).body.pending).to.deep.equal([]);
+      expect((await luna.get("/api/households")).body.households).to.deep.include({ id: household.id, name: "Ravenclaw Tower" });
       const view = await luna.get(`/api/households/${household.id}`);
       expect(view.body.household.members.find((member) => member.id === luna.id).roles).to.deep.equal(["housemate"]);
-    });
-
-    it("the owner rejects: the resident is removed and Pending invitation disappears", async () => {
-      await luna.post("/api/invitations/join", { code });
-      await answer(owner, luna, "reject");
-
-      expect((await luna.get("/api/me/pending")).body.pending).to.deep.equal([]);
-      expect(await database("housemate").where({ household_id: household.id, resident_id: luna.id })).to.have.length(0);
-      // Answering again: nobody is waiting anymore.
-      expect(await answer(owner, luna, "accept")).to.have.status(404);
+      expect((await owner.get(`/api/households/${household.id}/invitation`)).body.invitation).to.equal(null);
+      expect(await luna.post("/api/invitations/join", { code })).to.have.status(404);
     });
 
     it("2a: an unknown or expired code", async () => {
@@ -120,12 +98,6 @@ describe("HK-49 / HK-268 invitations (US2, US3)", () => {
       expect(res.body.error).to.equal("You are already a housemate of this household");
     });
 
-    it("only the owner accepts or rejects", async () => {
-      await luna.post("/api/invitations/join", { code });
-      const ron = await signIn("Ron Weasley");
-      await database("housemate").insert({ household_id: household.id, resident_id: ron.id, status: "member" });
-      expect(await answer(ron, luna, "accept")).to.have.status(403);
-    });
   });
 
   it("normalizes typed codes", () => {

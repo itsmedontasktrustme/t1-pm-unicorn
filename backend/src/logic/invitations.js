@@ -45,20 +45,11 @@ async function requireOwner(householdId, residentId) {
 
 const toInvitation = (row) => ({ code: row.code, expiresAt: new Date(row.expiration_dt).toISOString() });
 
-async function listInvitees(householdId) {
-  const rows = await database("housemate as h")
-    .join("resident as r", "r.id", "h.resident_id")
-    .where({ "h.household_id": householdId, "h.status": "invitee" })
-    .orderBy("h.create_dt")
-    .select("r.id", "r.name", "h.create_dt");
-  return rows.map((row) => ({ id: String(row.id), name: row.name, joinedAt: new Date(row.create_dt).toISOString() }));
-}
-
-/** Owner: the current (still valid) code and the residents waiting for an answer. */
+/** Owner: the current (still valid) code. Joining consumes the code. */
 async function getInvitationState(householdId, residentId) {
   const { householdId: id } = await requireOwner(householdId, residentId);
   const row = await database("invitation").where({ household_id: id }).where("expiration_dt", ">", new Date()).first();
-  return { invitation: row ? toInvitation(row) : null, invitees: await listInvitees(id) };
+  return { invitation: row ? toInvitation(row) : null, invitees: [] };
 }
 
 /** US2 steps 3–8: new code for the household; the previous one stops being valid. */
@@ -105,7 +96,7 @@ async function findValidInvitation(code) {
 async function previewInvitation(code) {
   const row = await findValidInvitation(code);
   const [{ count }] = await database("housemate")
-    .where({ household_id: row.household_id, status: "member" })
+    .where({ household_id: row.household_id })
     .count({ count: "*" });
   return {
     code: row.code,
@@ -121,47 +112,32 @@ async function previewInvitation(code) {
 async function joinWithCode(code, residentId) {
   const row = await findValidInvitation(code);
   const membership = await findMembership(row.household_id, residentId);
-  if (membership?.status === "member") {
+  if (membership) {
     throw conflict(MESSAGES.alreadyHousemate, "already-housemate");
   }
-  if (!membership) {
-    try {
-      await database("housemate").insert({ household_id: row.household_id, resident_id: residentId, status: "invitee" });
-    } catch (error) {
-      if (error?.code !== "ER_DUP_ENTRY") {
-        throw error;
-      }
+  await database.transaction(async (trx) => {
+    const invitation = await trx("invitation")
+      .where({ id: row.id })
+      .where("expiration_dt", ">", new Date())
+      .forUpdate()
+      .first();
+    if (!invitation) {
+      throw notFound(MESSAGES.invalid, "invitation-invalid");
     }
-  }
-  return { householdId: String(row.household_id), householdName: row.household_name, status: "invitee" };
+    await trx("housemate").insert({ household_id: row.household_id, resident_id: residentId });
+    await trx("invitation").where({ id: row.id }).delete();
+  });
+  return { householdId: String(row.household_id), householdName: row.household_name };
 }
 
-/** US3 step 4: households where the resident waits for the owner's answer. */
-async function listPending(residentId) {
-  const rows = await database("housemate as h")
-    .join("household as hh", "hh.id", "h.household_id")
-    .where({ "h.resident_id": residentId, "h.status": "invitee" })
-    .orderBy("h.create_dt")
-    .select("hh.id", "hh.name", "h.create_dt");
-  return rows.map((row) => ({ householdId: String(row.id), householdName: row.name, joinedAt: new Date(row.create_dt).toISOString() }));
+/** Kept for API compatibility; joining with a code creates membership immediately. */
+async function listPending() {
+  return [];
 }
 
-/** US3 steps 6–7 / 6a–6b: the owner accepts (→ housemate) or rejects (→ removed) an invitee. */
-async function answerInvitee(householdId, inviteeId, answer, residentId) {
-  const { householdId: id } = await requireOwner(householdId, residentId);
-  if (!["accept", "reject"].includes(answer)) {
-    throw badRequest("Answer with accept or reject.");
-  }
-  const target = Number.isInteger(Number(inviteeId)) ? await findMembership(id, Number(inviteeId)) : null;
-  if (!target || target.status !== "invitee") {
-    throw notFound(MESSAGES.inviteeNotFound);
-  }
-  if (answer === "accept") {
-    await database("housemate").where({ id: target.housemateId }).update({ status: "member" });
-  } else {
-    await database("housemate").where({ id: target.housemateId }).delete();
-  }
-  return getInvitationState(id, residentId);
+/** Obsolete endpoint: there are no pending invitees to answer. */
+async function answerInvitee() {
+  throw notFound(MESSAGES.inviteeNotFound);
 }
 
 module.exports = {

@@ -35,12 +35,12 @@ async function cookiesByResident(householdId) {
   return Object.fromEntries(rows.map((row) => [String(row.assignee_id), Number(row.cookies) || 0]));
 }
 
-/** Members of a household (status member) with roles and cookies, owner first. */
+/** Members of a household with roles and cookies, owner first. */
 async function listMembers(householdId) {
   const rows = await database("housemate as h")
     .join("resident as r", "r.id", "h.resident_id")
     .leftJoin("housemate_role as hr", "hr.housemate_id", "h.id")
-    .where({ "h.household_id": householdId, "h.status": "member" })
+    .where({ "h.household_id": householdId })
     .select("h.id as housemate_id", "r.id as resident_id", "r.name", "hr.role", "h.create_dt");
   const cookies = await cookiesByResident(householdId);
 
@@ -62,21 +62,21 @@ async function listMembers(householdId) {
     .map(({ since: _since, ...member }) => member);
 }
 
-/** Membership of the resident in the household: { housemateId, status, roles } or null. */
+/** Accepted membership of the resident in the household, or null. */
 async function findMembership(householdId, residentId) {
   const row = await database("housemate").where({ household_id: householdId, resident_id: residentId }).first();
   if (!row) {
     return null;
   }
   const roleRows = await database("housemate_role").where({ housemate_id: row.id }).select("role");
-  return { housemateId: row.id, status: row.status, roles: rolesOf(roleRows.map((item) => item.role)) };
+  return { housemateId: row.id, roles: rolesOf(roleRows.map((item) => item.role)) };
 }
 
 /** Only members see a household; for everyone else it does not exist (404, nothing leaks). */
 async function requireMembership(householdId, residentId) {
   const id = Number(householdId);
   const membership = Number.isInteger(id) && id > 0 ? await findMembership(id, residentId) : null;
-  if (!membership || membership.status !== "member") {
+  if (!membership) {
     throw notFound(MESSAGES.notFound);
   }
   return { householdId: id, ...membership };
@@ -85,7 +85,7 @@ async function requireMembership(householdId, residentId) {
 async function listMyHouseholds(residentId) {
   const rows = await database("household as hh")
     .join("housemate as h", "h.household_id", "hh.id")
-    .where({ "h.resident_id": residentId, "h.status": "member" })
+    .where({ "h.resident_id": residentId })
     .orderBy("h.create_dt")
     .select("hh.id", "hh.name");
   return rows.map((row) => ({ id: String(row.id), name: row.name }));
@@ -112,7 +112,7 @@ async function createHousehold(residentId, input) {
   const household = validateHousehold(input || {});
   return database.transaction(async (trx) => {
     const [householdId] = await trx("household").insert(household);
-    const [housemateId] = await trx("housemate").insert({ household_id: householdId, resident_id: residentId, status: "member" });
+    const [housemateId] = await trx("housemate").insert({ household_id: householdId, resident_id: residentId });
     await trx("housemate_role").insert([
       { housemate_id: housemateId, role: "owner" },
       { housemate_id: housemateId, role: "manager" }

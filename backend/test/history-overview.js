@@ -30,7 +30,7 @@ describe("HK-88 / HK-91 history overview (US10)", () => {
     burrow = (await owner.post("/api/households", { name: "The Burrow" })).body.household;
     shell = (await owner.post("/api/households", { name: "Shell Cottage" })).body.household;
     for (const household of [burrow, shell]) {
-      await database("housemate").insert({ household_id: household.id, resident_id: ginny.id, status: "member" });
+      await database("housemate").insert({ household_id: household.id, resident_id: ginny.id });
     }
 
     await done(owner, burrow, "De-gnome the garden", 5, ginny);

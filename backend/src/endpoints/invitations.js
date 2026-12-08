@@ -38,14 +38,14 @@ function registerInvitationEndpoints(app) {
     handle(async (req) => ({ invitation: await invitations.previewInvitation(req.params.code) }))
   );
 
-  // Resident: join with the code → Invitee.
+  // Resident: consume the code and join as a housemate immediately.
   app.post(
     "/api/invitations/join",
     requireResident,
-    handle(async (req) => ({ pending: await invitations.joinWithCode(req.body?.code, meId(req)) }))
+    handle(async (req) => ({ household: await invitations.joinWithCode(req.body?.code, meId(req)) }))
   );
 
-  // Resident: households where they wait for the owner ("Pending invitation").
+  // Compatibility: there are no pending invitations.
   app.get(
     "/api/me/pending",
     requireResident,

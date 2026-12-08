@@ -300,7 +300,7 @@ export async function getInvitation(user, code) {
 /** US3 steps 2–4: join with the code; the resident becomes an Invitee and waits for the owner. */
 export async function joinWithCode(user, code) {
   if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "POST", "/invitations/join", { code: normalizeCode(code) })).pending;
+    return (await request(user, "POST", "/invitations/join", { code: normalizeCode(code) })).household;
   }
   const resident = residentOf(user);
   const data = load();
@@ -316,12 +316,10 @@ export async function joinWithCode(user, code) {
     await delay();
     throw new ApiError("already-housemate", INVITATION_MESSAGES.alreadyHousemate, 409);
   }
-  household.invitees = household.invitees || [];
-  if (!household.invitees.some((item) => item.id === resident.id)) {
-    household.invitees.push({ id: resident.id, name: resident.name, joinedAt: new Date().toISOString() });
-    save(data);
-  }
-  return delay({ householdId: household.id, householdName: household.name, status: "invitee" });
+  household.members.push({ id: resident.id, name: resident.name, roles: ["housemate"], cookies: 0 });
+  household.invitation = null;
+  save(data);
+  return delay({ householdId: household.id, householdName: household.name });
 }
 
 /** US3 step 4: households where the resident waits for the owner ("Pending invitation"). */
