@@ -19,7 +19,7 @@ describe("HK-52 US4 managing roles", () => {
     hermione = await signIn("Hermione Granger");
     household = (await owner.post("/api/households", { name: "Gryffindor Tower" })).body.household;
     for (const resident of [ron, hermione]) {
-      await database("housemate").insert({ household_id: household.id, resident_id: resident.id, status: "member" });
+      await database("housemate").insert({ household_id: household.id, resident_id: resident.id });
     }
   });
 

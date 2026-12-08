@@ -45,6 +45,7 @@ async function requireOwner(householdId, residentId) {
 
 const toInvitation = (row) => ({ code: row.code, expiresAt: new Date(row.expiration_dt).toISOString() });
 
+
 /** The latest invitation of a household (query builder, so it can run in a transaction). */
 function latestInvitation(db, householdId) {
   return db("invitation").where({ household_id: householdId }).orderBy("id", "desc").first();
@@ -59,6 +60,7 @@ async function getInvitationState(householdId, residentId) {
   const { householdId: id } = await requireOwner(householdId, residentId);
   const latest = await latestInvitation(database, id);
   return { invitation: isValid(latest, latest) ? toInvitation(latest) : null };
+
 }
 
 /** BR-INV-02 / 03 / 10: a new code, valid 7 days; it replaces the previous one, which stays as a record. */
@@ -117,7 +119,7 @@ async function findValidInvitation(db, code, { lock = false } = {}) {
 async function previewInvitation(code) {
   const row = await findValidInvitation(database, code);
   const [{ count }] = await database("housemate")
-    .where({ household_id: row.household_id, status: "member" })
+    .where({ household_id: row.household_id })
     .count({ count: "*" });
   return {
     code: row.code,
@@ -135,10 +137,11 @@ async function previewInvitation(code) {
  * A resident who left earlier joins again as a regular housemate without roles (BR-HH-59).
  */
 async function joinWithCode(code, residentId) {
+
   return database.transaction(async (trx) => {
     const row = await findValidInvitation(trx, code, { lock: true });
     const membership = await findMembership(row.household_id, residentId);
-    if (membership?.status === "member") {
+    if (membership) {
       throw conflict(MESSAGES.alreadyHousemate, "already-housemate");
     }
 
@@ -151,10 +154,8 @@ async function joinWithCode(code, residentId) {
     }
 
     let housemateId = membership?.housemateId;
-    if (membership) {
-      await trx("housemate").where({ id: housemateId }).update({ status: "member" });
-    } else {
-      [housemateId] = await trx("housemate").insert({ household_id: row.household_id, resident_id: residentId, status: "member" });
+    if (!membership) {
+      [housemateId] = await trx("housemate").insert({ household_id: row.household_id, resident_id: residentId });
     }
 
     const record = { actorId: residentId, householdId: row.household_id };
@@ -168,6 +169,7 @@ async function joinWithCode(code, residentId) {
     });
     return { id: String(row.household_id), name: row.household_name };
   });
+
 }
 
 module.exports = {

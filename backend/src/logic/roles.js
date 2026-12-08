@@ -45,7 +45,7 @@ async function changeRole(householdId, memberId, action, residentId) {
 
   const targetId = Number(memberId);
   const target = Number.isInteger(targetId) && targetId > 0 ? await findMembership(viewer.householdId, targetId) : null;
-  if (!target || target.status !== "member") {
+  if (!target) {
     throw notFound(MESSAGES.memberNotFound);
   }
 

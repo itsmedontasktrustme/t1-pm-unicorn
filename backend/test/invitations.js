@@ -13,8 +13,10 @@ describe("Invitations (Business Rules 1.3, HK-273)", () => {
   let luna;
   let household;
   const invite = (by, body) => by.post(`/api/households/${household.id}/invitation`, body);
+
   const state = (by) => by.get(`/api/households/${household.id}/invitation`);
   const join = (by, code) => by.post("/api/invitations/join", { code });
+
 
   beforeEach(async () => {
     owner = await signIn("Minerva McGonagall");
@@ -49,8 +51,10 @@ describe("Invitations (Business Rules 1.3, HK-273)", () => {
 
     it("BR-INV-01: only the owner can invite", async () => {
       const ron = await signIn("Ron Weasley");
-      await database("housemate").insert({ household_id: household.id, resident_id: ron.id, status: "member" });
+
+      await database("housemate").insert({ household_id: household.id, resident_id: ron.id });
       const res = await invite(ron);
+
       expect(res).to.have.status(403);
       expect(res.body.error).to.equal("Only the owner can invite residents to this household");
       expect(await state(ron)).to.have.status(403);
@@ -67,6 +71,7 @@ describe("Invitations (Business Rules 1.3, HK-273)", () => {
       const res = await luna.get(`/api/invitations/${code.toLowerCase().replace(/-/g, "")}`);
       expect(res.body.invitation).to.include({ householdName: "Ravenclaw Tower", invitedBy: "Minerva McGonagall", memberCount: 1 });
     });
+
 
     it("BR-INV-06: a valid code makes the resident a housemate straight away", async () => {
       const res = await join(luna, code);
@@ -89,6 +94,7 @@ describe("Invitations (Business Rules 1.3, HK-273)", () => {
       expect(String(row.used_by)).to.equal(luna.id);
       expect(row.used_dt).to.not.equal(null);
       expect((await state(owner)).body.invitation).to.equal(null);
+
     });
 
     it("two residents using the same code at the same time: only one joins", async () => {
@@ -115,8 +121,10 @@ describe("Invitations (Business Rules 1.3, HK-273)", () => {
       const res = await join(owner, code);
       expect(res).to.have.status(409);
       expect(res.body.error).to.equal("You are already a housemate of this household");
+
       expect((await state(owner)).body.invitation.code).to.equal(code);
     });
+
   });
 
   it("normalizes typed codes", () => {

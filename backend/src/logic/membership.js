@@ -34,7 +34,7 @@ const MESSAGES = {
 /** Housemate row of a resident in a household, locked for the transaction, with its roles; or null. */
 async function lockHousemate(trx, householdId, residentId) {
   const row = await trx("housemate")
-    .where({ household_id: householdId, resident_id: residentId, status: "member" })
+    .where({ household_id: householdId, resident_id: residentId })
     .forUpdate()
     .first();
   if (!row) {
@@ -158,14 +158,14 @@ async function deleteHousehold(householdId, confirmName, residentId) {
 async function deletionPlan(db, residentId, { lock = false } = {}) {
   const mine = db("housemate as h")
     .join("household as hh", "hh.id", "h.household_id")
-    .where({ "h.resident_id": residentId, "h.status": "member" })
+    .where({ "h.resident_id": residentId })
     .orderBy("h.create_dt")
     .select("hh.id", "hh.name");
   const households = lock ? await mine.forUpdate() : await mine;
   const ids = households.map((household) => household.id);
 
   const counts = ids.length
-    ? await db("housemate").whereIn("household_id", ids).where({ status: "member" }).groupBy("household_id").select("household_id").count({ count: "id" })
+    ? await db("housemate").whereIn("household_id", ids).groupBy("household_id").select("household_id").count({ count: "id" })
     : [];
   const owned = ids.length
     ? await db("housemate as h")

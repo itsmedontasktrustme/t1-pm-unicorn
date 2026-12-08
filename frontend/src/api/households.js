@@ -318,11 +318,13 @@ export async function joinWithCode(user, code) {
     await delay();
     throw new ApiError("already-housemate", INVITATION_MESSAGES.alreadyHousemate, 409);
   }
+
   invitation.usedBy = resident.id;
   invitation.usedAt = new Date().toISOString();
   household.members.push({ id: resident.id, name: resident.name, roles: ["housemate"], cookies: 0 });
   save(data);
   return delay({ id: household.id, name: household.name });
+
 }
 
 /** Household view (HK-60): household with members and upcoming tasks. */
