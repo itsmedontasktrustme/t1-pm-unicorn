@@ -1,4 +1,4 @@
-Feature: Completing and returning a task
+Feature: Task completion
 
   Background:
     Given the following Google accounts:
@@ -173,14 +173,15 @@ Feature: Completing and returning a task
     And "Resident 3" selects "Household 1" in the household switcher
     And "Resident 3" navigates to "/tasks"
     And "Resident 3" clicks "Mark as done" for task "Task 200"
-    Then task "Task 200a" exists in Homekeeper
+    Then message "<toast>" is displayed
+    And task "Task 200a" exists in Homekeeper
     When "Resident 3" navigates to "/home"
     Then the cookie total for "Resident 3" is "<total>"
 
     Examples:
-      | dueDate | dueTime | credited | total | comment                       |
-      | +1d     | 20:00   | 5        | 15    | Completed again before due    |
-      | -1d     | 08:00   | 0        | 10    | Completed again after due     |
+      | dueDate | dueTime | credited | total | toast                                    | comment                    |
+      | +1d     | 20:00   | 5        | 15    | Nice work! +5 cookies for you            | Completed again before due |
+      | -1d     | 08:00   | 0        | 10    | Marked as done. No cookies for this one. | Completed again after due  |
 
   # --- Negative scenarios ---
 

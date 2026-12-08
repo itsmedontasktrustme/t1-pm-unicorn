@@ -1,4 +1,4 @@
-Feature: Housemate removal and leaving a household
+Feature: Housemate deletion
 
   Background:
     Given the following Google accounts:
@@ -102,5 +102,5 @@ Feature: Housemate removal and leaving a household
     And "Resident 1" clicks "Remove from household"
     Then message "Remove {Resident 3.name}?" is displayed
     When "Resident 1" clicks "Remove"
-    Then message "We couldn’t remove the housemate. Please try again." is displayed
+    Then message "Something went wrong on our side. Please try again." is displayed
     And housemate "Housemate 4" exists in Homekeeper
