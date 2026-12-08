@@ -37,7 +37,7 @@ function registerHistoryActionEndpoint(app) {
         ok: true,
         persisted: true,
         ...payload,
-        message: `User ${req.auth.userId} performed action: ${body.action} on Component: ${body.component}`
+        message: `User: ${body.user?.fullName || body.user?.firstName || body.user?.name || req.auth.userId}, ID: ${req.auth.userId}, performed action: ${body.action} on Component: ${body.component}`
       });
     } catch (error) {
       return next(error);
