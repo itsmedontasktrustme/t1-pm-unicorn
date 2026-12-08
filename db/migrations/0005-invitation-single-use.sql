@@ -15,6 +15,5 @@ ALTER TABLE invitation
 ALTER TABLE invitation
   ADD FOREIGN KEY IF NOT EXISTS fk_invitation_used_by (used_by) REFERENCES resident (id) ON DELETE SET NULL;
 
--- Joining with a code now makes the resident a housemate straight away (BR-INV-06):
--- residents still waiting from the earlier approval workflow become housemates.
-UPDATE housemate SET status = 'member' WHERE status = 'invitee';
+-- Joining with a code now makes the resident a housemate straight away (BR-INV-06).
+-- Existing invitee rows retain membership when the obsolete housemate status is removed by 0007.
