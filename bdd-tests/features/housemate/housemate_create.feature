@@ -77,9 +77,10 @@ Feature: Housemate creation
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, Housemate 5"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
     Then message "Waiting for your answer (1)" is displayed
-    When "Resident 1" clicks "Accept" for "Resident 3"
+    When "Resident 1" clicks "Accept" for resident "Resident 3"
     Then message "Tomáš Novák is now a housemate" is displayed
     And resident "Resident 3" is a member of "Household 1" with roles ""
 
@@ -130,6 +131,7 @@ Feature: Housemate creation
     And resident "Resident 3" exists
     And household "Household 1" exists with housemates "Housemate 1, <housemate>, Housemate 5"
     And "<resident>" is signed in
+    And "<resident>" selects "Household 1" in the household switcher
     When "<resident>" navigates to "/people"
     Then message "Only the owner can invite residents to this household" is displayed
     And button "Accept" is not displayed
