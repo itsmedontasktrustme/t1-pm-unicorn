@@ -32,17 +32,6 @@ describe("HK-52 US4 managing roles", () => {
     expect(rolesOf(removed, ron)).to.deep.equal(["housemate"]);
   });
 
-  it("removing the manager role makes the owner responsible for that manager's tasks", async () => {
-    await role(owner, ron, "grant-manager");
-    await database("task").insert({ household_id: household.id, name: "Feed the owls", manager_id: ron.id, assignee_id: hermione.id });
-
-    await role(owner, ron, "remove-manager");
-
-    const task = await database("task").where({ household_id: household.id, name: "Feed the owls" }).first();
-    expect(String(task.manager_id)).to.equal(owner.id);
-    expect(String(task.assignee_id)).to.equal(hermione.id);
-  });
-
   it("after handing over the owner role the previous owner stays a manager", async () => {
     const res = await role(owner, ron, "hand-over-owner");
     expect(rolesOf(res, ron)).to.deep.equal(["owner", "manager"]);

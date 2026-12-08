@@ -20,7 +20,7 @@ async function signIn(name) {
     post: (path, body = {}) => call("post", path).send(body),
     patch: (path, body = {}) => call("patch", path).send(body),
     put: (path, body = {}) => call("put", path).send(body),
-    delete: (path) => call("delete", path)
+    delete: (path, body) => (body === undefined ? call("delete", path) : call("delete", path).send(body))
   };
 }
 

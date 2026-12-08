@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import cookieIcon from "../../assets/cookie.svg";
 import { getMemberProfile } from "../../api/households";
 import { Toast } from "../../components/forms";
@@ -14,7 +14,7 @@ import RoleChips from "../../components/ui/RoleChips";
 /*
  * HK-69 Housemate profile view (design HK-68): /people/:memberId.
  * Roles, cookies, task counts, current tasks and recently completed ones.
- * The owner can change the housemate's role (same sheet as on People, HK-51).
+ * The owner can change the housemate's role or remove them (same sheet as on People, HK-51 / HK-278).
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -49,6 +49,7 @@ function HousemateProfilePage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [roleOpen, setRoleOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  const navigate = useNavigate();
   const currentId = current?.id;
 
   usePageLoadTracking("HousemateProfilePage", user);
@@ -142,7 +143,7 @@ function HousemateProfilePage() {
           {isOwner && (
             <div className="hk-id-card__actions">
               <button type="button" className="hk-btn hk-btn--secondary" onClick={() => setRoleOpen(true)}>
-                Change role
+                Manage
               </button>
             </div>
           )}
@@ -215,9 +216,14 @@ function HousemateProfilePage() {
           isSelf={false}
           householdId={profile.householdId}
           householdName={current?.name}
+          assignedCount={profile.currentTasks.length}
           onClose={closeRole}
-          onChanged={(message) => {
+          onChanged={(message, { removed } = {}) => {
             setRoleOpen(false);
+            if (removed) {
+              navigate("/people");
+              return;
+            }
             setToast(message);
             setReloadKey((key) => key + 1);
           }}

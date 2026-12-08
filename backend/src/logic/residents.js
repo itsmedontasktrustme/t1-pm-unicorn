@@ -3,6 +3,7 @@
  * is stored as auth_user_id. The resident row is created on the first sign-in.
  */
 const database = require("../database");
+const { audit } = require("./audit");
 const { requireAuth } = require("./auth");
 const { ApiError } = require("./errors");
 
@@ -35,13 +36,27 @@ async function ensureResident(authUserId, { name, email } = {}) {
 
   if (existing) {
     if (existing.name !== profile.name || (profile.email && existing.email !== profile.email)) {
-      await database("resident")
-        .where({ id: existing.id })
-        .update({ name: profile.name, email: profile.email || existing.email });
+      await database.transaction(async (trx) => {
+        await trx("resident")
+          .where({ id: existing.id })
+          .update({ name: profile.name, email: profile.email || existing.email });
+        await audit(trx, {
+          entity: "resident",
+          entityId: existing.id,
+          actorId: existing.id,
+          operation: "update",
+          action: "Updated name or e-mail from the Google profile"
+        });
+      });
     }
   } else {
     try {
-      await database("resident").insert({ auth_user_id: authUserId, ...profile });
+      // The new resident is the actor of their own record (BR-AUD-05). No names or e-mails in the
+      // description: audit records outlive the account, its personal data must not (BR-RES-11).
+      await database.transaction(async (trx) => {
+        const [id] = await trx("resident").insert({ auth_user_id: authUserId, ...profile });
+        await audit(trx, { entity: "resident", entityId: id, actorId: id, operation: "create", action: "Created on the first sign-in" });
+      });
     } catch (error) {
       // Two first requests at once: the other one created the row.
       if (error?.code !== "ER_DUP_ENTRY") {

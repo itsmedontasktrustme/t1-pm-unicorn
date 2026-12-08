@@ -2,7 +2,7 @@ const { handle } = require("../logic/errors");
 const { requireResident } = require("../logic/residents");
 const tasks = require("../logic/tasks");
 
-/* HK-73 / HK-76 / HK-79 / HK-82 / HK-85: tasks of a household (US5–US9). */
+/* Tasks of a household (US5–US9, Business Rules section 2, HK-275). */
 function registerTaskEndpoints(app) {
   const base = "/api/households/:householdId/tasks";
   const meId = (req) => Number(req.resident.id);
@@ -36,12 +36,6 @@ function registerTaskEndpoints(app) {
   );
 
   app.post(
-    `${base}/:taskId/hand-over`,
-    requireResident,
-    handle(async (req) => ({ task: await tasks.handOverTask(...ids(req), meId(req), req.body?.managerId) }))
-  );
-
-  app.post(
     `${base}/:taskId/assign`,
     requireResident,
     handle(async (req) => ({ task: await tasks.assignTask(...ids(req), meId(req), req.body?.assigneeId) }))
@@ -51,12 +45,6 @@ function registerTaskEndpoints(app) {
     `${base}/:taskId/pick-up`,
     requireResident,
     handle(async (req) => ({ task: await tasks.pickUpTask(...ids(req), meId(req)) }))
-  );
-
-  app.post(
-    `${base}/:taskId/give-back`,
-    requireResident,
-    handle(async (req) => ({ task: await tasks.giveBackTask(...ids(req), meId(req)) }))
   );
 
   app.post(

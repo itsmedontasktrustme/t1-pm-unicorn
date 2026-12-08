@@ -2,10 +2,11 @@
  * US4 Managing roles (HK-52). Only the owner changes roles.
  * Actions: "grant-manager" | "remove-manager" | "hand-over-owner".
  * Rules: exactly one owner, the owner is always a manager (6a / 6b);
- * after a hand-over the previous owner stays a manager;
- * when the manager role is removed, the owner becomes the responsible manager of that housemate's tasks.
+ * after a hand-over the previous owner stays a manager (BR-HH-34);
+ * when the manager role is removed, the housemate's tasks are not affected (BR-HH-41).
  */
 const database = require("../database");
+const { audit } = require("./audit");
 const { badRequest, forbidden, notFound } = require("./errors");
 const { findMembership, requireMembership } = require("./households");
 
@@ -18,6 +19,13 @@ const MESSAGES = {
 };
 
 const ACTIONS = ["grant-manager", "remove-manager", "hand-over-owner"];
+
+/** Audit descriptions per action (BR-AUD-02); the housemate is the record's entity. */
+const AUDIT_TEXT = {
+  "grant-manager": "Granted the manager role",
+  "remove-manager": "Removed the manager role",
+  "hand-over-owner": "Received the owner role (hand-over)"
+};
 
 async function addRole(trx, housemateId, role) {
   const exists = await trx("housemate_role").where({ housemate_id: housemateId, role }).first();
@@ -50,18 +58,19 @@ async function changeRole(householdId, memberId, action, residentId) {
   }
 
   await database.transaction(async (trx) => {
+    const record = { entity: "housemate", actorId: residentId, householdId: viewer.householdId, operation: "update" };
     if (action === "grant-manager") {
       await addRole(trx, target.housemateId, "manager");
     } else if (action === "remove-manager") {
       await trx("housemate_role").where({ housemate_id: target.housemateId, role: "manager" }).delete();
-      await trx("task")
-        .where({ household_id: viewer.householdId, manager_id: targetId })
-        .update({ manager_id: Number(residentId) });
     } else {
       await trx("housemate_role").where({ housemate_id: viewer.housemateId, role: "owner" }).delete();
       await addRole(trx, target.housemateId, "owner");
       await addRole(trx, target.housemateId, "manager");
+      // The previous owner loses the owner role and stays a manager (BR-HH-34).
+      await audit(trx, { ...record, entityId: viewer.housemateId, action: "Handed over the owner role, stays a manager" });
     }
+    await audit(trx, { ...record, entityId: target.housemateId, action: AUDIT_TEXT[action] });
   });
 }
 
