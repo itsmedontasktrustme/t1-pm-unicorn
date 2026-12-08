@@ -16,7 +16,6 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
     const { code } = (await molly.post(`/api/households/${householdId}/invitation`)).body.invitation;
     expect(await resident.post("/api/invitations/join", { code })).to.have.status(200);
   };
-  const recordsOf = (where) => database("audit_record").where(where).orderBy("id");
   const memberIds = async (resident = molly, householdId = household.id) =>
     (await resident.get(`/api/households/${householdId}`)).body.household.members.map((member) => member.id);
 
@@ -50,10 +49,6 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
       expect(history.completed[0]).to.include({ id: done.id, assigneeName: "Ron Weasley", cookies: 5 });
       expect(history.totals).to.deep.include({ id: ron.id, name: "Ron Weasley", cookies: 5 });
 
-      const records = await recordsOf({ household_id: household.id, resident_id: ron.id, operation: "delete" });
-      expect(records.map((record) => [record.entity, record.action])).to.deep.equal([["housemate", "Left the household"]]);
-      const [unassigned] = await recordsOf({ entity: "task", entity_id: todo.id, resident_id: ron.id });
-      expect(unassigned.action).to.include("Unassigned");
     });
 
     it("the owner cannot leave (BR-HH-52)", async () => {

@@ -61,6 +61,31 @@ Residents sign in with Google through [Clerk](https://clerk.com). Google is enab
 - **Backend** — verifies the token's signature, expiry and authorized party with `@clerk/backend` (`backend/src/logic/auth.js`). Copy `backend/.env.example` to `backend/.env.local` and set `CLERK_SECRET_KEY` (or `CLERK_JWT_KEY`). Without a key every protected endpoint answers `401`.
 - **Authorization** — `requireAuth` lets only signed-in residents through; `requireSelf` limits personal data (e.g. the activity log) to its owner.
 
+## Audit service environment
+
+Audit records are stored exclusively by the separate `audit` service in the `audit` table. The main backend sends authenticated application actions to that service, including domain create/update/delete operations and HTTP loads not already represented by a domain audit event. It does not access the `audit` table directly. Migration `0009-remove-audit-record-table.sql` removes the obsolete `audit_record` table so there is only one audit store. The audit service must use the **same MariaDB/MySQL instance and database** as the application (`homekeeper` by default); service isolation is at the application and table-ownership level, not through a second database. In Docker Compose, all three application services use the same `db` container, while the audit service is available only on the private Compose networks at `http://audit:82` and is not published to the host.
+
+1. Copy `audit/.env.example` to `audit/.env.local`, or simply copy the current `backend/.env.local` file to `audit/.env.local`. Their authentication variables are intentionally identical; the audit service ignores backend-only `AUDIT_SERVICE_URL` when present. `compose.yaml` loads the resulting file only for the audit service.
+2. Configure the same Clerk instance in both `backend/.env.local` and `audit/.env.local`. Both services independently verify the bearer token.
+3. Set at least one Clerk key in each service:
+   - `CLERK_SECRET_KEY` — Clerk secret key, used to download signing keys.
+   - `CLERK_JWT_KEY` — optional PEM JWT public key; use `\n` escapes on one line.
+4. Set `CLERK_AUTHORIZED_PARTIES` to the comma-separated frontend origins accepted in the JWT `azp` claim, for example `http://localhost,http://localhost:3000`.
+5. No audit-specific database variables are required. Compose supplies the audit service with the same `DATABASE_HOST=db`, `DATABASE_DB=homekeeper`, credentials, and password secret as the backend. For local non-container runs, if the backend has custom database variables in its env file, those can be copied unchanged to the audit env file; both services accept the same variable names.
+6. `PORT` controls the audit service listener and defaults to `82`.
+7. `AUDIT_SERVICE_URL` belongs to the main backend and defaults to `http://audit:82`. For non-Compose development, set it to the reachable audit service URL (for example, `http://localhost:82`).
+
+Production provides the Clerk variables to Compose through the shell environment used by `docker compose`:
+
+```bash
+export CLERK_SECRET_KEY='sk_...'
+# Alternatively provide CLERK_JWT_KEY.
+export CLERK_AUTHORIZED_PARTIES='https://t1-pm-unicorn.cloud'
+docker compose -f compose.prod.yaml up -d --build
+```
+
+Never commit `backend/.env.local`, `audit/.env.local`, Clerk secrets, or database credentials. The committed `.env.example` files are templates only.
+
 ### Sign-in / sign-out log
 
 | Event | When | Endpoint |
@@ -74,7 +99,7 @@ Each event is written to the backend log (stdout) and to the database: `auth_log
 
 Database setup scripts live in `db/schema` and are loaded once during the initial database creation.
 
-Runtime database changes live in `db/migrations` and are executed on each DB startup by the container command.
+Runtime application database changes, including the audit-service schema, all live in `db/migrations` and are executed on each DB startup by the container command. The audit-service table is created by `db/migrations/0008-audit-service-table.sql`. Existing migrations must not be changed; add a new, ordered migration for further schema changes.
 
 To add a new migration:
 

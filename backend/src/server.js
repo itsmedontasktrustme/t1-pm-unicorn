@@ -19,6 +19,7 @@ const { registerResidentEndpoints } = require("./endpoints/residents");
 const { registerHouseholdEndpoints } = require("./endpoints/households");
 const { registerInvitationEndpoints } = require("./endpoints/invitations");
 const { registerTaskEndpoints } = require("./endpoints/tasks");
+const { auditContext, auditRequest } = require("./logic/audit");
 
 function logServerError(context, error, extra = {}) {
   const details = {
@@ -38,8 +39,16 @@ const app = express();
 // from X-Forwarded-For set by those private-network proxies only.
 app.set("trust proxy", "loopback, linklocal, uniquelocal");
 
+app.use(auditContext);
 app.use(express.json());
 app.use(morgan("common"));
+app.use((req, res, next) => {
+  res.on("finish", () => {
+    req.statusCode = res.statusCode;
+    void auditRequest(req);
+  });
+  next();
+});
 app.use(function(req, res, next) {
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");

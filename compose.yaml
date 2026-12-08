@@ -17,6 +17,7 @@ services:
       - DATABASE_HOST=db
       - NODE_ENV=development
       - PORT=81
+      - AUDIT_SERVICE_URL=http://audit:82
     ports:
       - "81:81"
       - "9229:9229"
@@ -33,6 +34,35 @@ services:
       - private
     depends_on:
       - db
+
+  audit:
+    build:
+      context: audit
+      target: development
+    command: npm run dev
+    env_file:
+      - path: ./audit/.env.local
+        required: false
+    environment:
+      - DATABASE_DB=homekeeper
+      - DATABASE_USER=root
+      - DATABASE_PASSWORD=/run/secrets/db-password
+      - DATABASE_HOST=db
+      - NODE_ENV=development
+      - PORT=82
+    secrets:
+      - db-password
+    volumes:
+      - ./audit/src:/code/src:ro
+      - ./audit/package.json:/code/package.json
+      - ./audit/package-lock.json:/code/package-lock.json
+      - audit-node-modules:/opt/app/node_modules
+    networks:
+      - public
+      - private
+    depends_on:
+      - db
+
   db:
     # We use a mariadb image which supports both amd64 & arm64 architecture
     image: mariadb:10.6.4-focal
@@ -90,6 +120,7 @@ networks:
   private:
 volumes:
   back-notused:
+  audit-node-modules:
   db-data:
 secrets:
   db-password:
