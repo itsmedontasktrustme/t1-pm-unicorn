@@ -1,4 +1,4 @@
-Feature: Household selection and view
+Feature: Household view
 
   Background:
     Given the following Google accounts:

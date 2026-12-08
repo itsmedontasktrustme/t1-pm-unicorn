@@ -11,22 +11,44 @@ When("reloads the page", async function () {
   await this.page.reload({ waitUntil: "networkidle" });
 });
 
-async function getActiveScope(page) {
+async function getDialogScope(page) {
   const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
   if ((await dialog.count()) > 0 && (await dialog.first().isVisible())) {
     return dialog.last();
   }
+  return null;
+}
+
+async function getButtonScope(page) {
+  const dialog = await getDialogScope(page);
+  if (dialog) {
+    return dialog;
+  }
+  const taskDetail = page.locator(".hk-tasks__detail");
+  if ((await taskDetail.count()) > 0 && (await taskDetail.isVisible())) {
+    return taskDetail;
+  }
   return page;
+}
+
+async function findButtonOrLink(scope, resolved) {
+  const exact = scope
+    .getByRole("button", { name: resolved, exact: true })
+    .or(scope.getByRole("link", { name: resolved, exact: true }));
+  if ((await exact.count()) > 0) {
+    return exact;
+  }
+  return scope
+    .getByRole("button", { name: resolved })
+    .or(scope.getByRole("link", { name: resolved }));
 }
 
 When("{string} clicks {string}", async function (alias, label) {
   this.getAccount(alias);
   const resolved = this.resolvePlaceholders(label);
-  const scope = await getActiveScope(this.page);
-  await scope
-    .getByRole("button", { name: resolved })
-    .or(scope.getByRole("link", { name: resolved }))
-    .click();
+  const scope = await getButtonScope(this.page);
+  const target = await findButtonOrLink(scope, resolved);
+  await target.click();
 });
 
 When("{string} clicks {string} for resident {string}", async function (actorAlias, label, targetAlias) {
@@ -76,34 +98,40 @@ Then("{string} page is displayed", async function (pageName) {
 
 Then("message {string} is displayed", async function (message) {
   const resolved = this.resolvePlaceholders(message);
-  await expect(this.page.getByText(resolved)).toBeVisible();
+  const dialog = await getDialogScope(this.page);
+  if (dialog && (await dialog.getByText(resolved).count()) > 0) {
+    await expect(dialog.getByText(resolved).first()).toBeVisible();
+    return;
+  }
+  await expect(this.page.getByText(resolved).first()).toBeVisible();
 });
 
 Then("message {string} is not displayed", async function (message) {
   const resolved = this.resolvePlaceholders(message);
-  await expect(this.page.getByText(resolved)).toHaveCount(0);
+  const scope = (await getDialogScope(this.page)) || this.page;
+  await expect(scope.getByText(resolved)).toHaveCount(0);
 });
 
 Then("button {string} is displayed", async function (label) {
   const resolved = this.resolvePlaceholders(label);
-  const scope = await getActiveScope(this.page);
-  await expect(
-    scope.getByRole("button", { name: resolved }).or(scope.getByRole("link", { name: resolved }))
-  ).toBeVisible();
+  const scope = await getButtonScope(this.page);
+  const target = await findButtonOrLink(scope, resolved);
+  await expect(target).toBeVisible();
 });
 
 Then("button {string} is not displayed", async function (label) {
   const resolved = this.resolvePlaceholders(label);
-  const scope = await getActiveScope(this.page);
-  await expect(
-    scope.getByRole("button", { name: resolved }).or(scope.getByRole("link", { name: resolved }))
-  ).toHaveCount(0);
+  const scope = await getButtonScope(this.page);
+  const target = await findButtonOrLink(scope, resolved);
+  await expect(target).toHaveCount(0);
 });
 
 Then("button {string} is disabled", async function (label) {
   const resolved = this.resolvePlaceholders(label);
-  const scope = await getActiveScope(this.page);
-  await expect(scope.getByRole("button", { name: resolved })).toBeDisabled();
+  const scope = await getButtonScope(this.page);
+  const exact = scope.getByRole("button", { name: resolved, exact: true });
+  const target = (await exact.count()) > 0 ? exact : scope.getByRole("button", { name: resolved });
+  await expect(target).toBeDisabled();
 });
 
 Then("option {string} is displayed", async function (title) {

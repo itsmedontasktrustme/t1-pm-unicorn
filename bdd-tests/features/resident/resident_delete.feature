@@ -1,4 +1,4 @@
-Feature: Resident account deletion
+Feature: Resident deletion
 
   Background:
     Given the following Google accounts:

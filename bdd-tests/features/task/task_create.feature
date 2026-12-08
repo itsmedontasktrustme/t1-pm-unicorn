@@ -20,16 +20,16 @@ Feature: Task creation
       | Housemate 3 | Household 1 | Resident 2 | member  | manager        |
       | Housemate 4 | Household 1 | Resident 3 | member  |                |
     And the following tasks:
-      | alias  | name                  | description                | due date | cookies | status    | assignee   |
-      | Task 1 | Take out the rubbish  |                            |          |       1 | Available |            |
-      | Task 2 | Clean the kitchen     | Clean the worktop and sink |      +1d |       5 | Available |            |
-      | Task 3 | Water the plants      |                            |          |         | Assigned  | Resident 2 |
-      | Task 4 | Vacuum the hallway    |                            |          |         | Assigned  | Resident 1 |
-      | Task 5 | Clean the bathroom    |                            |          |         | Assigned  | Resident 2 |
-      | Task 6 | Mop the kitchen floor |                            |          |         | Assigned  | Resident 1 |
-      | Task 7 | Wipe the dining table |                            |          |         | Available |            |
-      | Task 8 | Clean the windows     |                            |          |         | Assigned  | Resident 2 |
-      | Task 9 | Clean the balcony     | Sweep the balcony floor    |      +1d |       5 | Assigned  | Resident 2 |
+      | alias  | household   | name                  | description                | due date | cookies | status    | assignee   |
+      | Task 1 | Household 1 | Take out the rubbish  |                            |          |       1 | Available |            |
+      | Task 2 | Household 1 | Clean the kitchen     | Clean the worktop and sink |      +1d |       5 | Available |            |
+      | Task 3 | Household 1 | Water the plants      |                            |          |         | Assigned  | Resident 2 |
+      | Task 4 | Household 1 | Vacuum the hallway    |                            |          |         | Assigned  | Resident 1 |
+      | Task 5 | Household 1 | Clean the bathroom    |                            |          |         | Assigned  | Resident 2 |
+      | Task 6 | Household 1 | Mop the kitchen floor |                            |          |         | Assigned  | Resident 1 |
+      | Task 7 | Household 1 | Wipe the dining table |                            |          |         | Available |            |
+      | Task 8 | Household 1 | Clean the windows     |                            |          |         | Assigned  | Resident 2 |
+      | Task 9 | Household 1 | Clean the balcony     | Sweep the balcony floor    |      +1d |       5 | Assigned  | Resident 2 |
     And user is on the sign-in page
 
   # --- Positive scenarios ---

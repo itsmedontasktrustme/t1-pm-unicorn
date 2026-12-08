@@ -116,7 +116,7 @@ Given("{string} selects {string} in the household switcher", async function (res
   const switcher = this.page.getByLabel("Switch household");
   const subtitle = this.page.locator(".brand-subtitle");
 
-  await expect(switcher.or(subtitle)).toBeVisible();
+  await expect(switcher.or(subtitle.filter({ hasText: household.name }))).toBeVisible();
 
   if ((await switcher.count()) > 0 && (await switcher.isVisible())) {
     await switcher.selectOption({ label: household.name });

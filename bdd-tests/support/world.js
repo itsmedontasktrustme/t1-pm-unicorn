@@ -39,7 +39,8 @@ class HomekeeperWorld extends World {
       port: Number(process.env.DATABASE_PORT || 3306),
       user: process.env.DATABASE_USER || "root",
       password: process.env.DATABASE_PASSWORD || fs.readFileSync(path.join(__dirname, "../../db/password.txt"), "utf8").trim(),
-      database: process.env.DATABASE_DB || "homekeeper"
+      database: process.env.DATABASE_DB || "homekeeper",
+      timezone: "Z"
     });
   }
 

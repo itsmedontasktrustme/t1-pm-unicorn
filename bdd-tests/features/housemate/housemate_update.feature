@@ -1,4 +1,4 @@
-Feature: Housemate role management
+Feature: Housemate update
 
   Background:
     Given the following Google accounts:
@@ -131,5 +131,5 @@ Feature: Housemate role management
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 3"
     And "Resident 1" clicks "Grant manager role"
-    Then message "We couldn’t change the role. Please try again." is displayed
+    Then message "Something went wrong on our side. Please try again." is displayed
     And resident "Resident 3" is a member of "Household 1" with roles ""

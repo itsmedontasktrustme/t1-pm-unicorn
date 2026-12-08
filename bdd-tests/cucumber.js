@@ -13,7 +13,7 @@ module.exports = {
       "progress-bar",
       "summary",
       `html:reports/cucumber-report-${stamp}.html`,
-      `json:reports/cucumber-report-${stamp}.json`
+      `./formatters/json-no-binary-formatter.js:reports/cucumber-report-${stamp}.json`
     ]
   }
 };
