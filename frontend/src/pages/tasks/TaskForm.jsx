@@ -69,27 +69,13 @@ function TaskForm({ mode }) {
     );
   }
 
-  if (isEdit && existing && existing.managerId !== data.me.id) {
-    // US6 7a
-    return (
-      <div className="hk-card hk-tasks__panel">
-        <AccessDeniedState
-          title="Only the responsible manager can edit this task"
-          text={existing.managerName ? `Ask ${existing.managerName}.` : "Ask a manager of this household."}
-          backPath={backTo}
-          backLabel="Back to the task"
-        />
-      </div>
-    );
-  }
-
   if (isEdit && (!existing || existing.status === "done")) {
     return (
       <div className="hk-card hk-tasks__panel">
         <Link className="hk-back" to={backTo}>
           Task
         </Link>
-        <FormBanner title={existing ? "A task with the status DONE cannot be edited" : "This task no longer exists."} />
+        <FormBanner title={existing ? "A task with the status DONE cannot be edited" : "This task no longer exists"} />
       </div>
     );
   }

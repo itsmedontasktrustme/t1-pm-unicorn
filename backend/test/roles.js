@@ -19,7 +19,7 @@ describe("HK-52 US4 managing roles", () => {
     hermione = await signIn("Hermione Granger");
     household = (await owner.post("/api/households", { name: "Gryffindor Tower" })).body.household;
     for (const resident of [ron, hermione]) {
-      await database("housemate").insert({ household_id: household.id, resident_id: resident.id, status: "member" });
+      await database("housemate").insert({ household_id: household.id, resident_id: resident.id });
     }
   });
 
@@ -30,17 +30,6 @@ describe("HK-52 US4 managing roles", () => {
 
     const removed = await role(owner, ron, "remove-manager");
     expect(rolesOf(removed, ron)).to.deep.equal(["housemate"]);
-  });
-
-  it("removing the manager role makes the owner responsible for that manager's tasks", async () => {
-    await role(owner, ron, "grant-manager");
-    await database("task").insert({ household_id: household.id, name: "Feed the owls", manager_id: ron.id, assignee_id: hermione.id });
-
-    await role(owner, ron, "remove-manager");
-
-    const task = await database("task").where({ household_id: household.id, name: "Feed the owls" }).first();
-    expect(String(task.manager_id)).to.equal(owner.id);
-    expect(String(task.assignee_id)).to.equal(hermione.id);
   });
 
   it("after handing over the owner role the previous owner stays a manager", async () => {

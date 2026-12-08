@@ -5,28 +5,29 @@
  * the same functions work on placeholder data in the browser (localStorage), see USE_PLACEHOLDER_API.
  * Connected to the backend:
  *   HK-64 Create household · HK-61 Household view · HK-67 Resident / housemate profile
- *   HK-52 Roles · HK-49 / HK-268 Invitations (code, Invitee, accept / reject)
+ *   HK-52 Roles · HK-273 Invitations (7 days, single use, joining makes a housemate straight away)
  *   HK-88 / HK-91 History overview (completed tasks and cookies)
+ *   HK-278 Leaving, removing a housemate, deleting a household and the account (Business Rules 1.5, 1.6, BR-RES-08…12)
  *
  * Shapes:
  *   Household  { id, name, description, meId, members: Member[], tasks: Task[] }
  *              meId = id of the signed-in resident among the members (compare with it, not with the Clerk id)
  *   Member     { id, name, roles: ("owner"|"manager"|"housemate")[], cookies }
- *   Task       { id, title, description, assigneeId|null, assigneeName|null, managerId, managerName,
+ *   Task       { id, title, description, assigneeId|null, assigneeName|null,
  *                due: ISO date-time|null, cookies, status: "available"|"assigned"|"done", creditedCookies,
  *                completedAt, markedById }  — see api/tasks.js
  *   Invitation { code, householdId, householdName, invitedBy, memberCount, expiresAt }  — preview of a code (US3)
- *   InvitationState { invitation: { code, expiresAt }|null, invitees: { id, name, joinedAt }[] }  — owner (US2/US3)
- *   Pending    { householdId, householdName, joinedAt }  — resident waits for the owner (Invitee)
+ *   InvitationState { invitation: { code, expiresAt }|null }  — owner; codes are 7 days, single use (BR-INV)
  *   Membership { id, name, roles, cookies }  — one per household of the resident
  *   CompletedTask { id, title, memberId, markedById, completedAt: ISO, cookies }
+ *   AccountDeletion { blocking: {id, name}[], deleted: {id, name}[], left: {id, name}[] }  — preview (BR-RES-08…11)
  */
 
 import { ApiError, request, USE_PLACEHOLDER_API } from "./client";
 
 export { ApiError };
 
-const STORAGE_KEY = "homekeeper.placeholder.households.v7";
+const STORAGE_KEY = "homekeeper.placeholder.households.v8";
 // Simulated network latency so loading states are visible; none in tests.
 const LATENCY_MS = process.env.NODE_ENV === "test" ? 0 : 350;
 const INVITATION_VALID_DAYS = 7;
@@ -73,21 +74,8 @@ function withDoneTasks(data) {
   return data;
 }
 
-// Every task has a responsible manager (US5 8): the household owner, unless named in `managers`.
-function withManagers(data, managers) {
-  data.households.forEach((household) => {
-    const owner = household.members.find((member) => member.roles.includes("owner"));
-    household.tasks.forEach((item) => {
-      const manager = household.members.find((member) => member.id === managers[item.id]) || owner;
-      Object.assign(item, { managerId: manager.id, managerName: manager.name });
-    });
-  });
-  return data;
-}
-
 function demoData() {
-  // Ron is responsible for two Gryffindor tasks, so Harry (owner) also sees tasks he cannot change.
-  return withManagers(withDoneTasks({
+  return withDoneTasks({
     households: [
       {
         id: "hh-private-drive",
@@ -129,8 +117,6 @@ function demoData() {
           task("g4", "Scrub the cauldrons", "demo-ron", "Ron W.", dueAt(-1, 18), 5),
           task("g5", "Water the Mandrakes", null, null, null, 1, "Earmuffs on!")
         ],
-        // Used the code and waits for the owner (US3 step 5).
-        invitees: [{ id: "demo-neville", name: "Neville L.", joinedAt: daysFromNow(-1) }],
         completed: [
           { id: "gc1", title: "Sort the library books", memberId: "demo-ron", markedById: "demo-ron", completedAt: daysFromNow(-1), cookies: 3 },
           { id: "gc2", title: "Sweep the common room", memberId: "dev-demo-resident", markedById: "dev-demo-resident", completedAt: daysFromNow(-6), cookies: 3 }
@@ -150,12 +136,13 @@ function demoData() {
     ],
     invitations: [
       // Demo codes to try the join flow: one valid, one expired (US3 3a).
-      { code: "HK-7K2M-5P", householdId: "hh-private-drive", invitedBy: "Vernon D.", expiresAt: daysFromNow(INVITATION_VALID_DAYS) },
+      // Codes in the order they were created; only the latest of a household can be valid (BR-INV-10).
       { code: "HK-4F9Q-2B", householdId: "hh-private-drive", invitedBy: "Vernon D.", expiresAt: daysFromNow(-2) },
+      { code: "HK-7K2M-5P", householdId: "hh-private-drive", invitedBy: "Vernon D.", expiresAt: daysFromNow(INVITATION_VALID_DAYS) },
       { code: "HK-Q3T8-1X", householdId: "hh-gryffindor", invitedBy: "Harry Potter", expiresAt: daysFromNow(2) },
       { code: "HK-B7RW-3X", householdId: "hh-burrow", invitedBy: "Molly W.", expiresAt: daysFromNow(5) }
     ]
-  }), { g2: "demo-ron", g4: "demo-ron", gc1: "demo-ron" });
+  });
 }
 
 function load() {
@@ -251,11 +238,10 @@ export async function createHousehold(user, name, description = "") {
 
 export const INVITATION_MESSAGES = {
   onlyOwner: "Only the owner can invite residents to this household",
-  validity: "An invitation must be valid for 1 to 14 days",
   invalid: "This invitation is invalid or has expired. Ask the owner for a new one.",
   alreadyHousemate: "You are already a housemate of this household"
 };
-export const INVITATION_DAYS = { min: 1, max: 14, default: INVITATION_VALID_DAYS };
+export { INVITATION_VALID_DAYS };
 
 /** "hk-7k2m-5p", " HK7K2M5P " → "HK-7K2M-5P". */
 function normalizeCode(code) {
@@ -264,17 +250,32 @@ function normalizeCode(code) {
   return body.length === 6 ? `HK-${body.slice(0, 4)}-${body.slice(4)}` : String(code || "").trim().toUpperCase();
 }
 
+/** The latest invitation of a household; only that one can be valid (BR-INV-10). */
+function latestInvitation(data, householdId) {
+  const own = data.invitations.filter((item) => item.householdId === householdId);
+  return own[own.length - 1] || null;
+}
+
+function isValidInvitation(data, invitation) {
+  return (
+    Boolean(invitation) &&
+    !invitation.usedBy &&
+    new Date(invitation.expiresAt) > new Date() &&
+    latestInvitation(data, invitation.householdId) === invitation
+  );
+}
+
 function findValidInvitation(data, code) {
   const normalized = normalizeCode(code);
   const invitation = data.invitations.find((item) => item.code === normalized);
   const household = invitation && data.households.find((item) => item.id === invitation.householdId);
-  if (!invitation || !household || new Date(invitation.expiresAt) < new Date()) {
+  if (!household || !isValidInvitation(data, invitation)) {
     throw new ApiError("invitation-invalid", INVITATION_MESSAGES.invalid, 404);
   }
   return { invitation, household };
 }
 
-/** US3 step 2: what the code is for. Throws "invitation-invalid" (US3 2a). */
+/** BR-INV-05: before joining, the household and the owner who created the code. Throws "invitation-invalid". */
 export async function getInvitation(user, code) {
   if (!USE_PLACEHOLDER_API) {
     return (await request(user, "GET", `/invitations/${encodeURIComponent(normalizeCode(code))}`)).invitation;
@@ -297,48 +298,33 @@ export async function getInvitation(user, code) {
   });
 }
 
-/** US3 steps 2–4: join with the code; the resident becomes an Invitee and waits for the owner. */
+/** BR-INV-06 / 07 / 08: join with a valid code; the resident becomes a housemate straight away. */
 export async function joinWithCode(user, code) {
   if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "POST", "/invitations/join", { code: normalizeCode(code) })).pending;
+    return (await request(user, "POST", "/invitations/join", { code: normalizeCode(code) })).household;
   }
   const resident = residentOf(user);
   const data = load();
-  let household;
+  let found;
   try {
-    ({ household } = findValidInvitation(data, code));
+    found = findValidInvitation(data, code);
   } catch (error) {
     await delay();
     throw error;
   }
+  const { invitation, household } = found;
 
   if (isMember(household, resident.id)) {
     await delay();
     throw new ApiError("already-housemate", INVITATION_MESSAGES.alreadyHousemate, 409);
   }
-  household.invitees = household.invitees || [];
-  if (!household.invitees.some((item) => item.id === resident.id)) {
-    household.invitees.push({ id: resident.id, name: resident.name, joinedAt: new Date().toISOString() });
-    save(data);
-  }
-  return delay({ householdId: household.id, householdName: household.name, status: "invitee" });
-}
 
-/** US3 step 4: households where the resident waits for the owner ("Pending invitation"). */
-export async function listPendingInvitations(user) {
-  if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "GET", "/me/pending")).pending;
-  }
-  const { id } = residentOf(user);
-  return delay(
-    load()
-      .households.filter((household) => (household.invitees || []).some((item) => item.id === id))
-      .map((household) => ({
-        householdId: household.id,
-        householdName: household.name,
-        joinedAt: household.invitees.find((item) => item.id === id).joinedAt
-      }))
-  );
+  invitation.usedBy = resident.id;
+  invitation.usedAt = new Date().toISOString();
+  household.members.push({ id: resident.id, name: resident.name, roles: ["housemate"], cookies: 0 });
+  save(data);
+  return delay({ id: household.id, name: household.name });
+
 }
 
 /** Household view (HK-60): household with members and upcoming tasks. */
@@ -380,74 +366,35 @@ function ownerContext(user, householdId, deniedMessage) {
   return { data, household, me };
 }
 
-function invitationState(data, household) {
-  const now = new Date();
-  const current = data.invitations
-    .filter((item) => item.householdId === household.id && new Date(item.expiresAt) > now)
-    .sort((a, b) => new Date(b.expiresAt) - new Date(a.expiresAt))[0];
-  return {
-    invitation: current ? { code: current.code, expiresAt: current.expiresAt } : null,
-    invitees: household.invitees || []
-  };
-}
-
-/** US2 step 8 / US3 step 5: the current code and the residents who used it. Owner only. */
+/** BR-INV-04: the owner sees the household's valid code with its expiry date (null when there is none). */
 export async function getInvitationState(user, householdId) {
   if (!USE_PLACEHOLDER_API) {
     return request(user, "GET", `/households/${encodeURIComponent(householdId)}/invitation`);
   }
   const { data, household } = ownerContext(user, householdId, INVITATION_MESSAGES.onlyOwner);
-  return delay(invitationState(data, household));
+  const latest = latestInvitation(data, household.id);
+  return delay({ invitation: isValidInvitation(data, latest) ? { code: latest.code, expiresAt: latest.expiresAt } : null });
 }
 
-/** US2 6a: text for the validity field, null when it is fine. */
-export function validateValidDays(value) {
-  const days = Number(value);
-  const valid = String(value).trim() !== "" && Number.isInteger(days) && days >= INVITATION_DAYS.min && days <= INVITATION_DAYS.max;
-  return valid ? null : INVITATION_MESSAGES.validity;
-}
-
-/** US2 steps 3–8: new code valid for 1–14 days; the previous code stops being valid. Owner only (5a). */
-export async function createInvitation(user, householdId, validDays = INVITATION_VALID_DAYS) {
+/**
+ * BR-INV-01 / 02 / 03 / 10 / 12: a new code, valid 7 days. It replaces the previous one,
+ * which stays as a record. Owner only.
+ */
+export async function createInvitation(user, householdId) {
   if (!USE_PLACEHOLDER_API) {
-    const path = `/households/${encodeURIComponent(householdId)}/invitation`;
-    return (await request(user, "POST", path, { validDays: Number(validDays) })).invitation;
+    return (await request(user, "POST", `/households/${encodeURIComponent(householdId)}/invitation`)).invitation;
   }
   const { data, me } = ownerContext(user, householdId, INVITATION_MESSAGES.onlyOwner);
-  const validityError = validateValidDays(validDays);
-  if (validityError) {
-    throw new ApiError("invalid", validityError, 400, { validDays: validityError });
-  }
-
   const usedCodes = new Set(data.invitations.map((item) => item.code));
   let code = randomCode();
   while (usedCodes.has(code)) {
     code = randomCode();
   }
 
-  const invitation = { code, householdId, invitedBy: me.name, expiresAt: daysFromNow(Number(validDays)) };
-  data.invitations = data.invitations.filter((item) => item.householdId !== householdId).concat(invitation);
+  const invitation = { code, householdId, invitedBy: me.name, expiresAt: daysFromNow(INVITATION_VALID_DAYS) };
+  data.invitations.push(invitation);
   save(data);
   return delay({ code, expiresAt: invitation.expiresAt });
-}
-
-/** US3 steps 6–7 / 6a–6b: the owner accepts (→ housemate) or rejects (→ removed) an Invitee. */
-export async function answerInvitee(user, householdId, inviteeId, answer) {
-  if (!USE_PLACEHOLDER_API) {
-    const path = `/households/${encodeURIComponent(householdId)}/invitees/${encodeURIComponent(inviteeId)}/${answer}`;
-    return request(user, "POST", path);
-  }
-  const { data, household } = ownerContext(user, householdId, INVITATION_MESSAGES.onlyOwner);
-  const invitee = (household.invitees || []).find((item) => item.id === inviteeId);
-  if (!invitee) {
-    throw new ApiError("not-found", "This resident is not waiting for your answer anymore.", 404);
-  }
-  household.invitees = household.invitees.filter((item) => item.id !== inviteeId);
-  if (answer === "accept") {
-    household.members.push({ id: invitee.id, name: invitee.name, roles: ["housemate"], cookies: 0 });
-  }
-  save(data);
-  return delay(invitationState(data, household));
 }
 
 function withRole(roles, role) {
@@ -465,7 +412,7 @@ function withoutRole(roles, role) {
  * action: "grant-manager" | "remove-manager" | "hand-over-owner"
  * Rules: the owner is always a manager (6a); there is always exactly one owner (6b);
  * after a hand-over the new owner is also a manager and the previous owner stays a manager;
- * when the manager role is removed, the owner becomes the responsible manager of that housemate's tasks.
+ * when the manager role is removed, their assigned tasks stay with them (BR-HH-41).
  * Returns the updated household.
  */
 export async function changeRole(user, householdId, memberId, action) {
@@ -486,13 +433,8 @@ export async function changeRole(user, householdId, memberId, action) {
     if (target.roles.includes("owner")) {
       throw new ApiError("owner-must-be-manager", "The owner must always be a manager");
     }
+    // BR-HH-41: their assigned tasks stay with them.
     target.roles = withoutRole(target.roles, "manager");
-    household.tasks.forEach((item) => {
-      if (item.managerId === target.id) {
-        item.managerId = me.id;
-        item.managerName = me.name;
-      }
-    });
   } else if (action === "hand-over-owner") {
     if (target.id === me.id) {
       throw new ApiError("hand-over-first", "Hand over the owner role to another housemate first");
@@ -565,7 +507,8 @@ function nameOf(household, memberId) {
   if (!memberId) {
     return "No assignee";
   }
-  return household.members.find((member) => member.id === memberId)?.name || "Former housemate";
+  const person = [...household.members, ...(household.former || [])].find((member) => member.id === memberId);
+  return person?.name || "Former housemate";
 }
 
 /**
@@ -592,7 +535,8 @@ export async function listHouseholdHistory(user, householdId) {
     }))
     .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
 
-  const totals = household.members
+  // BR-HH-55: residents who left still count with the cookies they got here.
+  const totals = [...household.members, ...(household.former || []).filter((person) => person.cookies > 0)]
     .map((member) => ({ id: member.id, name: member.name, cookies: member.cookies }))
     .sort((a, b) => b.cookies - a.cookies);
 
@@ -631,6 +575,144 @@ export async function listMyHistory(user) {
     perHousehold,
     completed
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// HK-278 Leaving, removing, deleting (Business Rules 1.5 / 1.6, BR-RES-08…12)
+// ---------------------------------------------------------------------------------------------
+
+export const MEMBERSHIP_MESSAGES = {
+  ownerCannotLeave: "The owner cannot leave the household. Hand over the owner role or delete the household first",
+  onlyOwnerRemoves: "Only the owner can remove a housemate",
+  noLongerHousemate: "This resident is no longer a housemate of this household",
+  onlyOwnerDeletes: "Only the owner can delete this household",
+  nameMismatch: "The household name does not match",
+  handOverFirst: "Hand over the owner role in your households first"
+};
+
+function memberContext(user, householdId) {
+  const { id } = residentOf(user);
+  const data = load();
+  const household = data.households.find((item) => item.id === householdId);
+  const me = household?.members.find((member) => member.id === id);
+  if (!household || !me) {
+    throw new ApiError("not-found", "Household not found.", 404);
+  }
+  return { data, household, me };
+}
+
+/** BR-HH-53 / 54 / 55: no longer a housemate, no roles, TO DO tasks lose the assignee; done tasks and cookies stay. */
+function dropMember(household, member) {
+  household.members = household.members.filter((item) => item.id !== member.id);
+  household.former = [...(household.former || []).filter((item) => item.id !== member.id), { id: member.id, name: member.name, cookies: member.cookies }];
+  household.tasks.forEach((item) => {
+    if (item.status === "assigned" && item.assigneeId === member.id) {
+      Object.assign(item, { assigneeId: null, assigneeName: null, status: "available" });
+    }
+  });
+}
+
+/** BR-HH-51 / 52: a housemate who is not the owner leaves the household. */
+export async function leaveHousehold(user, householdId) {
+  if (!USE_PLACEHOLDER_API) {
+    await request(user, "POST", `/households/${encodeURIComponent(householdId)}/leave`);
+    return;
+  }
+  const { data, household, me } = memberContext(user, householdId);
+  if (me.roles.includes("owner")) {
+    await delay();
+    throw new ApiError("owner-cannot-leave", MEMBERSHIP_MESSAGES.ownerCannotLeave, 409);
+  }
+  dropMember(household, me);
+  save(data);
+  await delay();
+}
+
+/** BR-HH-50 / 52 / 57: the owner removes a housemate. Returns the updated household. */
+export async function removeMember(user, householdId, memberId) {
+  if (!USE_PLACEHOLDER_API) {
+    const path = `/households/${encodeURIComponent(householdId)}/members/${encodeURIComponent(memberId)}`;
+    return (await request(user, "DELETE", path)).household;
+  }
+  const { data, household, me } = memberContext(user, householdId);
+  await delay();
+  if (!me.roles.includes("owner")) {
+    throw new ApiError("not-owner", MEMBERSHIP_MESSAGES.onlyOwnerRemoves, 403);
+  }
+  if (memberId === me.id) {
+    throw new ApiError("owner-cannot-leave", MEMBERSHIP_MESSAGES.ownerCannotLeave, 409);
+  }
+  const target = household.members.find((member) => member.id === memberId);
+  if (!target) {
+    throw new ApiError("not-housemate", MEMBERSHIP_MESSAGES.noLongerHousemate, 409);
+  }
+  dropMember(household, target);
+  save(data);
+  return { ...household, meId: me.id };
+}
+
+/** BR-HH-60…65: the owner deletes the household after typing its name. */
+export async function deleteHousehold(user, householdId, confirmName) {
+  if (!USE_PLACEHOLDER_API) {
+    await request(user, "DELETE", `/households/${encodeURIComponent(householdId)}`, { name: confirmName });
+    return;
+  }
+  const { data, household, me } = memberContext(user, householdId);
+  await delay();
+  if (!me.roles.includes("owner")) {
+    throw new ApiError("not-owner", MEMBERSHIP_MESSAGES.onlyOwnerDeletes, 403);
+  }
+  if (String(confirmName || "").trim() !== household.name) {
+    throw new ApiError("name-mismatch", MEMBERSHIP_MESSAGES.nameMismatch, 400, { name: MEMBERSHIP_MESSAGES.nameMismatch });
+  }
+  data.households = data.households.filter((item) => item.id !== household.id);
+  data.invitations = data.invitations.filter((item) => item.householdId !== household.id);
+  save(data);
+}
+
+function deletionPreview(data, residentId) {
+  const mine = data.households.filter((household) => isMember(household, residentId));
+  const pick = ({ id, name }) => ({ id, name });
+  const alone = (household) => household.members.length === 1;
+  const owns = (household) => household.members.find((member) => member.id === residentId).roles.includes("owner");
+  return {
+    blocking: mine.filter((household) => owns(household) && !alone(household)).map(pick),
+    deleted: mine.filter(alone).map(pick),
+    left: mine.filter((household) => !alone(household)).map(pick)
+  };
+}
+
+/** BR-RES-08…11: what deleting the account would do; `blocking` non-empty = not possible yet (BR-RES-09). */
+export async function getAccountDeletionPreview(user) {
+  if (!USE_PLACEHOLDER_API) {
+    return (await request(user, "GET", "/me/deletion")).deletion;
+  }
+  return delay(deletionPreview(load(), residentOf(user).id));
+}
+
+/** BR-RES-08…12: delete the account; sole-member households go with it, the others are left. */
+export async function deleteAccount(user) {
+  if (!USE_PLACEHOLDER_API) {
+    await request(user, "DELETE", "/me");
+    return;
+  }
+  const { id } = residentOf(user);
+  const data = load();
+  const preview = deletionPreview(data, id);
+  await delay();
+  if (preview.blocking.length > 0) {
+    throw new ApiError("owner-of-households", MEMBERSHIP_MESSAGES.handOverFirst, 409);
+  }
+  const deletedIds = new Set(preview.deleted.map((household) => household.id));
+  data.households = data.households.filter((household) => !deletedIds.has(household.id));
+  data.invitations = data.invitations.filter((item) => !deletedIds.has(item.householdId));
+  data.households.forEach((household) => {
+    const me = household.members.find((member) => member.id === id);
+    if (me) {
+      dropMember(household, me);
+    }
+  });
+  save(data);
 }
 
 /** Shared with api/tasks.js (same placeholder storage). Not part of the future HTTP API. */

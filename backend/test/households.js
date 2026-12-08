@@ -4,8 +4,8 @@ const { database, requireDatabase } = require("./support/db");
 const { signIn } = require("./support/residents");
 
 /** Adds an existing resident to a household directly in the database. */
-async function addMember(householdId, resident, { status = "member", roles = [] } = {}) {
-  const [housemateId] = await database("housemate").insert({ household_id: householdId, resident_id: resident.id, status });
+async function addMember(householdId, resident, { roles = [] } = {}) {
+  const [housemateId] = await database("housemate").insert({ household_id: householdId, resident_id: resident.id });
   if (roles.length > 0) {
     await database("housemate_role").insert(roles.map((role) => ({ housemate_id: housemateId, role })));
   }
@@ -62,10 +62,10 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
     });
 
     it("shows members with roles and cookies from DONE tasks", async () => {
-      await database("task").insert([
-        { household_id: household.id, name: "De-gnome the garden", cookies: 5, credited_cookies: 5, status: "done", assignee_id: housemate.id, manager_id: owner.id, completed_dt: new Date(), completed_by: housemate.id },
-        { household_id: household.id, name: "Feed the chickens", cookies: 3, status: "todo", assignee_id: housemate.id, manager_id: owner.id }
-      ]);
+      const tasksPath = `/api/households/${household.id}/tasks`;
+      const done = (await owner.post(tasksPath, { title: "De-gnome the garden", cookies: 5, assigneeId: housemate.id })).body.task;
+      await owner.post(tasksPath, { title: "Feed the chickens", cookies: 3, assigneeId: housemate.id });
+      await housemate.post(`${tasksPath}/${done.id}/done`);
 
       const res = await housemate.get(`/api/households/${household.id}`);
       const { members, tasks } = res.body.household;
@@ -85,13 +85,7 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
       }
     });
 
-    it("hides the household from an invitee that was not accepted yet", async () => {
-      const invitee = await signIn("Luna Lovegood");
-      await addMember(household.id, invitee, { status: "invitee" });
 
-      expect((await invitee.get("/api/households")).body.households).to.deep.equal([]);
-      expect(await invitee.get(`/api/households/${household.id}`)).to.have.status(404);
-    });
   });
 
   describe("HK-67 profiles", () => {
