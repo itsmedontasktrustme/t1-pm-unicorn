@@ -17,6 +17,9 @@ Feature: Household creation
       | Household 8  |                       | Dům bez názvu                                                                                                                                                                                                                                                    |
       | Household 9  | '   '                 | Dům s názvem, který obsahuje pouze mezery, aby se otestovalo chování aplikace při zadávání názvu domácnosti, který je neplatný a skládá se pouze z bílých znaků.                                                                                                 |
       | Household 10 | Novákovi              | Dům s duplicitním názvem                                                                                                                                                                                                                                         |
+    And the following housemates:
+      | alias       | household   | resident   | status | roles          |
+      | Housemate 1 | Household 1 | Resident 1 | member | owner, manager |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -70,7 +73,7 @@ Feature: Household creation
 
   Scenario: Resident who already belongs to a household creates a second household
     Given resident "Resident 1" exists
-    And household "Household 1" exists with owner "Resident 1"
+    And household "Household 1" exists with housemates "Housemate 1"
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/profile"
     And "Resident 1" clicks "+ Create or join another household"
@@ -119,7 +122,7 @@ Feature: Household creation
   Scenario: Resident cannot create a household with a name that already exists
     Given resident "Resident 1" exists
     And resident "Resident 2" exists
-    And household "Household 1" exists with owner "Resident 1"
+    And household "Household 1" exists with housemates "Housemate 1"
     And "Resident 2" is signed in
     When "Resident 2" navigates to "/household/new"
     And "Resident 2" creates household "Household 10"

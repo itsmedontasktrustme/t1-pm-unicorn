@@ -11,15 +11,25 @@ When("reloads the page", async function () {
   await this.page.reload({ waitUntil: "networkidle" });
 });
 
+async function getActiveScope(page) {
+  const dialog = page.getByRole("dialog");
+  if ((await dialog.count()) > 0 && (await dialog.first().isVisible())) {
+    return dialog.last();
+  }
+  return page;
+}
+
 When("{string} clicks {string}", async function (alias, label) {
   this.getAccount(alias);
-  await this.page
-    .getByRole("button", { name: label })
-    .or(this.page.getByRole("link", { name: label }))
+  const resolved = this.resolvePlaceholders(label);
+  const scope = await getActiveScope(this.page);
+  await scope
+    .getByRole("button", { name: resolved })
+    .or(scope.getByRole("link", { name: resolved }))
     .click();
 });
 
-When("{string} clicks {string} for {string}", async function (actorAlias, label, targetAlias) {
+When("{string} clicks {string} for resident {string}", async function (actorAlias, label, targetAlias) {
   this.getAccount(actorAlias);
   const target = this.getAccount(targetAlias);
   const targetName = target.name || target.alternativeName;
@@ -75,15 +85,25 @@ Then("message {string} is not displayed", async function (message) {
 });
 
 Then("button {string} is displayed", async function (label) {
-  await expect(this.page.getByRole("button", { name: label })).toBeVisible();
+  const resolved = this.resolvePlaceholders(label);
+  const scope = await getActiveScope(this.page);
+  await expect(
+    scope.getByRole("button", { name: resolved }).or(scope.getByRole("link", { name: resolved }))
+  ).toBeVisible();
 });
 
 Then("button {string} is not displayed", async function (label) {
-  await expect(this.page.getByRole("button", { name: label })).toHaveCount(0);
+  const resolved = this.resolvePlaceholders(label);
+  const scope = await getActiveScope(this.page);
+  await expect(
+    scope.getByRole("button", { name: resolved }).or(scope.getByRole("link", { name: resolved }))
+  ).toHaveCount(0);
 });
 
 Then("button {string} is disabled", async function (label) {
-  await expect(this.page.getByRole("button", { name: label })).toBeDisabled();
+  const resolved = this.resolvePlaceholders(label);
+  const scope = await getActiveScope(this.page);
+  await expect(scope.getByRole("button", { name: resolved })).toBeDisabled();
 });
 
 Then("option {string} is displayed", async function (title) {

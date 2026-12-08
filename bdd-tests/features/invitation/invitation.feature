@@ -28,6 +28,7 @@ Feature: Invitation
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Invite resident"
     And "Resident 1" clicks "Create invitation"
@@ -39,6 +40,7 @@ Feature: Invitation
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Invite resident"
     And "Resident 1" sets invitation validity to "<days>" days
@@ -56,6 +58,7 @@ Feature: Invitation
     And household "Household 1" exists with housemates "Housemate 1"
     And invitation "Invitation 1" exists
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "New code"
     Then message "The household’s current code will stop working." is displayed
@@ -70,6 +73,7 @@ Feature: Invitation
     And household "Household 1" exists with housemates "Housemate 1"
     And invitation "Invitation 2" exists
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
     Then message "No valid invitation code." is displayed
     When "Resident 1" clicks "Invite resident"
@@ -81,6 +85,7 @@ Feature: Invitation
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Invite resident"
     And "Resident 1" clicks "Cancel"
@@ -92,6 +97,7 @@ Feature: Invitation
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Invite resident"
     And "Resident 1" sets invitation validity to "<days>" days
@@ -112,6 +118,7 @@ Feature: Invitation
     And resident "<resident>" exists
     And household "Household 1" exists with housemates "Housemate 1, <housemate>"
     And "<resident>" is signed in
+    And "<resident>" selects "Household 1" in the household switcher
     When "<resident>" navigates to "/people"
     Then message "Only the owner can invite residents to this household" is displayed
     And button "Invite resident" is not displayed
@@ -125,6 +132,7 @@ Feature: Invitation
     Given resident "Resident 1" exists
     And household "Household 1" exists with housemates "Housemate 1"
     And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
     And backend returns server error when creating an invitation
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Invite resident"

@@ -44,9 +44,20 @@ Given("backend returns server error when answering an invitee", async function (
   await mockPostServerError(this.page, "**/api/households/*/invitees/*/*");
 });
 
+Given("backend returns server error when loading household details", async function () {
+  await this.page.route(/\/api\/households\/\d+$/, async (route) => {
+    if (route.request().method() === "GET") {
+      await route.abort("failed");
+      return;
+    }
+    await route.continue();
+  });
+});
+
 When("backend recovers", async function () {
   await this.page.unroute("**/api/me/households");
   await this.page.unroute("**/api/households");
+  await this.page.unroute(/\/api\/households\/\d+$/);
   await this.page.unroute("**/api/households/*/invitation");
   await this.page.unroute("**/api/invitations/join");
   await this.page.unroute("**/api/households/*/members/*/role");

@@ -43,10 +43,12 @@ Given("the following Google accounts:", function (dataTable) {
   for (const row of dataTable.hashes()) {
     const alias = row.alias.trim();
     const slug = alias.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const name = (row.name || "").trim();
     this.accounts.set(alias, {
       alias,
       sub: `oidc_${slug}`,
-      name: (row.name || "").trim(),
+      name,
+      target: (row.target || "").trim() || name.split(/\s+/)[0] || "",
       alternativeName: (row["alternative name"] || "").trim(),
       email: (row.email || "").trim()
     });
