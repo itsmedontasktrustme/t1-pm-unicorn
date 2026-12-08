@@ -1,69 +1,46 @@
-const {
-  fetchHistoryEntriesForUser,
-  saveHistoryEntry,
-  writeHistoryLog
-} = require("../logic/history");
-const { normalizeUserId, requireAuth, requireSelf } = require("../logic/auth");
+const { auditRequest } = require("../logic/history");
+const { requireAuth, requireSelf } = require("../logic/auth");
 
 function registerHistoryActionEndpoint(app) {
-  // A resident can only read their own activity log.
-  app.get("/api/history/action/:userId", requireAuth, requireSelf("userId"), async function(req, res) {
+  app.get("/api/history/action/:userId", requireAuth, requireSelf("userId"), async function(req, res, next) {
     try {
-      const result = await fetchHistoryEntriesForUser(req.auth.userId, req.query.page, req.query.limit);
-
-      return res.status(200).json({
-        ok: true,
-        ...result
-      });
+      const query = new URLSearchParams();
+      if (req.query.page !== undefined) query.set("page", req.query.page);
+      if (req.query.limit !== undefined) query.set("limit", req.query.limit);
+      const suffix = query.size ? `?${query}` : "";
+      const { response, payload } = await auditRequest(req, `/api/audit${suffix}`);
+      return res.status(response.status).json(payload);
     } catch (error) {
-      console.error("Unable to fetch history actions for user", error);
-
-      return res.status(500).json({
-        ok: false,
-        error: "Unable to fetch history actions for user"
-      });
+      return next(error);
     }
   });
 
-  app.post("/api/history/action", requireAuth, async function(req, res) {
-    const { component, user, action } = req.body || {};
-
-    if (!component || !action) {
-      return res.status(400).json({
-        error: "component and action are required"
-      });
-    }
-
-    // The user id always comes from the verified token; a different id in the body is rejected.
-    const bodyUserId = normalizeUserId(user);
-    if (bodyUserId && bodyUserId !== req.auth.userId) {
-      return res.status(403).json({
-        ok: false,
-        code: "forbidden",
-        error: "Forbidden: history records can only be stored for the authenticated user"
-      });
-    }
-
-    const effectiveUser = { ...(user || {}), id: req.auth.userId };
-    const message = writeHistoryLog({ component, user: effectiveUser, action });
-
+  app.post("/api/history/action", requireAuth, async function(req, res, next) {
     try {
-      await saveHistoryEntry({ component, user: effectiveUser, action });
-
+      const body = req.body || {};
+      const submittedUserId = body.user?.id || body.user?.userId || null;
+      if (submittedUserId && String(submittedUserId) !== req.auth.userId) {
+        return res.status(403).json({ ok: false, code: "forbidden", error: "Forbidden: history records can only be stored for the authenticated user" });
+      }
+      const { response, payload } = await auditRequest(req, "/api/audit", {
+        method: "POST",
+        body: JSON.stringify({
+          component: body.component,
+          action: body.action,
+          user_id: req.auth.userId,
+          source: "web-app",
+          details: body.details || { submittedUser: body.user?.id || body.user?.userId || null }
+        })
+      });
+      if (!response.ok) return res.status(response.status).json(payload);
       return res.status(200).json({
         ok: true,
         persisted: true,
-        message
+        ...payload,
+        message: `User: ${body.user?.fullName || body.user?.firstName || body.user?.name || req.auth.userId}, ID: ${req.auth.userId}, performed action: ${body.action} on Component: ${body.component}`
       });
     } catch (error) {
-      console.error("Unable to persist history action to database", error);
-
-      return res.status(500).json({
-        ok: false,
-        persisted: false,
-        message,
-        warning: "History message was logged locally, but the database insert failed."
-      });
+      return next(error);
     }
   });
 }

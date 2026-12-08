@@ -1,82 +1,40 @@
 /*
- * Frontend activity log (table `history`: component / user / action), sent by the web app.
- * It is a UI log for debugging and statistics only — NOT the business audit. The audit of domain
- * changes is written by the backend itself (logic/audit.js, table audit_record, HK-276) and the
- * completion history of tasks lives in task_completion; clients cannot write either of them.
+ * Compatibility facade for the audit service. The main backend intentionally has no database
+ * access to the `audit` table; authenticated audit reads and writes are forwarded by the endpoint
+ * layer to the isolated audit service.
  */
-const database = require("../database");
-const { formatTimestamp } = require("./time");
+const auditService = require("../config").auditService;
 
-function writeHistoryLog({ component, user, action }) {
-  const username = user?.fullName || user?.firstName || user?.name || "unauthenticated";
-  const userId = user?.id || user?.userId || "null";
-  const timestamp = formatTimestamp();
-  const message = `[${timestamp}] User: ${username}, ID: ${userId}, performed action: ${action} on Component: ${component}`;
-
-  console.log(message);
-
-  return message;
-}
-
-function normalizeUserId(user) {
-  const rawUserId = user?.id ?? user?.userId ?? null;
-
-  if (rawUserId === null || rawUserId === undefined) {
-    return null;
+async function auditRequest(req, path, options = {}) {
+  if (process.env.AUDIT_SERVICE_STUB === "true") {
+    const isWrite = options.method === "POST";
+    const body = options.body ? JSON.parse(options.body) : {};
+    req.auditLogged = isWrite;
+    return {
+      response: { status: isWrite ? 201 : 200, ok: true },
+      payload: isWrite
+        ? { ok: true, id: 1, ...body }
+        : { ok: true, data: [], page: 1, limit: 20, total: 0, totalPages: 1, hasNextPage: false, hasPreviousPage: false }
+    };
   }
-
-  return String(rawUserId);
-}
-
-async function saveHistoryEntry({ component, user, action }) {
-
-  await database("history").insert({
-    component,
-    user_id: normalizeUserId(user),
-    action
+  const authorization = req.headers.authorization;
+  const response = await fetch(`${auditService.url}${path}`, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "User-Agent": req.get("user-agent") || "homekeeper-backend",
+      "X-Forwarded-For": req.ip || "",
+      "X-Original-Method": req.method,
+      "X-Original-Path": req.originalUrl,
+      ...(authorization ? { Authorization: authorization } : {}),
+      ...(req.get("x-request-id") ? { "X-Request-Id": req.get("x-request-id") } : {}),
+      ...options.headers
+    }
   });
+  const payload = await response.json().catch(() => ({}));
+  if (options.method === "POST") req.auditLogged = true;
+  return { response, payload };
 }
 
-async function fetchHistoryEntriesForUser(userId, page = 1, limit = 20) {
-  const normalizedPage = Math.max(1, Number(page) || 1);
-  const normalizedLimit = Math.min(20, Math.max(1, Number(limit) || 20));
-  const offset = (normalizedPage - 1) * normalizedLimit;
-
-  const baseQuery = database("history")
-    .select("id", "component", "user_id", "action", "create_dt")
-    .orderBy("create_dt", "desc");
-
-  if (userId) {
-    baseQuery.where("user_id", String(userId));
-  }
-
-  const [countRow, rows] = await Promise.all([
-    baseQuery.clone().count({ count: "*" }).first(),
-    baseQuery.clone().limit(normalizedLimit).offset(offset)
-  ]);
-
-  const total = Number(countRow?.count || 0);
-  const totalPages = Math.max(1, Math.ceil(total / normalizedLimit));
-
-  return {
-    data: rows.map((row) => ({
-      id: row.id,
-      component: row.component,
-      userId: row.user_id,
-      action: row.action,
-      createdAt: row.create_dt
-    })),
-    page: normalizedPage,
-    limit: normalizedLimit,
-    total,
-    totalPages,
-    hasNextPage: normalizedPage < totalPages,
-    hasPreviousPage: normalizedPage > 1
-  };
-}
-
-module.exports = {
-  saveHistoryEntry,
-  fetchHistoryEntriesForUser,
-  writeHistoryLog
-};
+module.exports = { auditRequest };

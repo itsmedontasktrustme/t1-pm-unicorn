@@ -20,11 +20,18 @@ module.exports = {
     secretKey: process.env.CLERK_SECRET_KEY || null,
     // Optional PEM public key (Clerk Dashboard -> API keys -> JWT public key).
     // When set, tokens are verified without any network call. "\n" escapes are allowed.
-    jwtKey: process.env.CLERK_JWT_KEY ? process.env.CLERK_JWT_KEY.replace(/\\n/g, "\n") : null,
+    jwtKey: process.env.CLERK_JWT_KEY_FILE
+      ? readFileSync(process.env.CLERK_JWT_KEY_FILE).trim()
+      : process.env.CLERK_JWT_KEY
+        ? process.env.CLERK_JWT_KEY.replace(/\\n/g, "\n")
+        : null,
     authorizedParties: (process.env.CLERK_AUTHORIZED_PARTIES || "")
       .split(",")
       .map((party) => party.trim())
       .filter(Boolean)
+  },
+  auditService: {
+    url: process.env.AUDIT_SERVICE_URL || "http://audit:82"
   },
   port: process.env.PORT || 81
   // if you're not using docker compose for local development, this will default to 81
