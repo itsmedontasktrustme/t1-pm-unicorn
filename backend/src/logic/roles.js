@@ -7,14 +7,15 @@
  */
 const database = require("../database");
 const { audit } = require("./audit");
-const { badRequest, forbidden, notFound } = require("./errors");
-const { findMembership, requireMembership } = require("./households");
+const { badRequest, conflict, forbidden, notFound } = require("./errors");
+const { findMembership, requireMembership, lockResident, ownsHouseholdNamed } = require("./households");
 
 const MESSAGES = {
   onlyOwner: "Only the owner can change roles.",
   ownerIsManager: "The owner must always be a manager",
   handOverFirst: "Hand over the owner role to another housemate first",
   memberNotFound: "Housemate not found.",
+  duplicateHouseholdName: "The new owner already owns a household with this name",
   unknownAction: "Choose a role change: grant manager role, remove manager role or hand over owner role."
 };
 
@@ -64,6 +65,11 @@ async function changeRole(householdId, memberId, action, residentId) {
     } else if (action === "remove-manager") {
       await trx("housemate_role").where({ housemate_id: target.housemateId, role: "manager" }).delete();
     } else {
+      await lockResident(trx, targetId);
+      const household = await trx("household").where({ id: viewer.householdId }).first("name");
+      if (await ownsHouseholdNamed(trx, targetId, household.name, viewer.householdId)) {
+        throw conflict(MESSAGES.duplicateHouseholdName, "duplicate-household-name");
+      }
       await trx("housemate_role").where({ housemate_id: viewer.housemateId, role: "owner" }).delete();
       await addRole(trx, target.housemateId, "owner");
       await addRole(trx, target.housemateId, "manager");
