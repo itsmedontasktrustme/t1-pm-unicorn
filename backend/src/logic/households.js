@@ -8,7 +8,7 @@
  */
 const database = require("../database");
 const { audit, quoted } = require("./audit");
-const { badRequest, conflict, notFound } = require("./errors");
+const { badRequest, notFound } = require("./errors");
 const { taskQuery, toTask } = require("./taskRows");
 
 const NAME_MAX = 20;
@@ -16,8 +16,6 @@ const DESCRIPTION_MAX = 255;
 const MESSAGES = {
   name: "Please enter a household name (max 20 characters)",
   description: "The description can have at most 255 characters",
-  duplicateName: "You already own a household with this name",
-  nickname: "The nickname can have at most 20 characters",
   notFound: "Household not found.",
   memberNotFound: "Housemate not found."
 };
@@ -91,8 +89,8 @@ async function listMyHouseholds(residentId) {
     .join("housemate as h", "h.household_id", "hh.id")
     .where({ "h.resident_id": residentId })
     .orderBy("h.create_dt")
-    .select("hh.id", "hh.name", "h.nickname");
-  return rows.map((row) => ({ id: String(row.id), name: row.nickname || row.name }));
+    .select("hh.id", "hh.name");
+  return rows.map((row) => ({ id: String(row.id), name: row.name }));
 }
 
 function validateHousehold({ name, description }) {
@@ -111,31 +109,10 @@ function validateHousehold({ name, description }) {
   return { name: cleanName, description: cleanDescription || null };
 }
 
-/** A resident's row serializes name checks during creation and ownership hand-over. */
-async function lockResident(trx, residentId) {
-  return trx("resident").where({ id: residentId }).forUpdate().first();
-}
-
-async function ownsHouseholdNamed(trx, residentId, name, exceptHouseholdId = null) {
-  let query = trx("household as hh")
-    .join("housemate as h", "h.household_id", "hh.id")
-    .join("housemate_role as hr", "hr.housemate_id", "h.id")
-    .where({ "h.resident_id": residentId, "hr.role": "owner" })
-    .whereRaw("LOWER(TRIM(hh.name)) = LOWER(?)", [name]);
-  if (exceptHouseholdId) {
-    query = query.whereNot("hh.id", exceptHouseholdId);
-  }
-  return query.first("hh.id");
-}
-
 /** US1: create a household; the creator becomes owner and manager (audit: household + housemate). */
 async function createHousehold(residentId, input) {
   const household = validateHousehold(input || {});
   return database.transaction(async (trx) => {
-    await lockResident(trx, residentId);
-    if (await ownsHouseholdNamed(trx, residentId, household.name)) {
-      throw conflict(MESSAGES.duplicateName, "duplicate-household-name", { name: MESSAGES.duplicateName });
-    }
     const [householdId] = await trx("household").insert(household);
     const [housemateId] = await trx("housemate").insert({ household_id: householdId, resident_id: residentId });
     await trx("housemate_role").insert([
@@ -145,50 +122,26 @@ async function createHousehold(residentId, input) {
     const record = { actorId: residentId, householdId, operation: "create" };
     await audit(trx, { ...record, entity: "household", entityId: householdId, action: `Created household ${quoted(household.name)}` });
     await audit(trx, { ...record, entity: "housemate", entityId: housemateId, action: "Joined as the owner and a manager" });
-    return {
-      id: String(householdId),
-      name: household.name,
-      originalName: household.name,
-      nickname: "",
-      description: household.description || ""
-    };
+    return { id: String(householdId), name: household.name, description: household.description || "" };
   });
 }
 
 /** HK-61: household with members (roles, cookies) and its tasks. */
 async function getHousehold(householdId, residentId) {
   const { householdId: id } = await requireMembership(householdId, residentId);
-  const household = await database("household as hh")
-    .join("housemate as h", "h.household_id", "hh.id")
-    .where({ "hh.id": id, "h.resident_id": residentId })
-    .select("hh.*", "h.nickname")
-    .first();
+  const household = await database("household").where({ id }).first();
   const [members, taskRows] = await Promise.all([
     listMembers(id),
     taskQuery().where("t.household_id", id).orderBy("t.id")
   ]);
   return {
     id: String(household.id),
-    name: household.nickname || household.name,
-    originalName: household.name,
-    nickname: household.nickname || "",
+    name: household.name,
     description: household.description || "",
     meId: String(residentId),
     members,
     tasks: taskRows.map(toTask)
   };
-}
-
-/** Set a housemate's private display name; an empty value restores the original name. */
-async function setNickname(householdId, residentId, nickname) {
-  const { householdId: id, housemateId } = await requireMembership(householdId, residentId);
-  const clean = typeof nickname === "string" ? nickname.trim() : "";
-  if (clean.length > NAME_MAX) {
-    throw badRequest(MESSAGES.nickname, "invalid", { nickname: MESSAGES.nickname });
-  }
-  await database("housemate").where({ id: housemateId }).update({ nickname: clean || null });
-  const household = await database("household").where({ id }).first("id", "name");
-  return { id: String(household.id), name: clean || household.name, originalName: household.name, nickname: clean };
 }
 
 /** HK-67 resident profile: the resident's roles and cookies in each household. */
@@ -243,11 +196,8 @@ module.exports = {
   findMembership,
   requireMembership,
   listMyHouseholds,
-  ownsHouseholdNamed,
-  lockResident,
   createHousehold,
   getHousehold,
-  setNickname,
   listMyMemberships,
   getMemberProfile
 };

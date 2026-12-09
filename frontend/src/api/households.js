@@ -180,23 +180,6 @@ function isMember(household, residentId) {
   return household.members.some((member) => member.id === residentId);
 }
 
-function householdNickname(household, residentId) {
-  return household.nicknames?.[residentId] || "";
-}
-
-function householdName(household, residentId) {
-  return householdNickname(household, residentId) || household.name;
-}
-
-function householdSummary(household, residentId) {
-  return {
-    id: household.id,
-    name: householdName(household, residentId),
-    originalName: household.name,
-    nickname: householdNickname(household, residentId)
-  };
-}
-
 /** Households the resident belongs to (a resident can be in several). */
 export async function listMyHouseholds(user) {
   if (!USE_PLACEHOLDER_API) {
@@ -204,18 +187,14 @@ export async function listMyHouseholds(user) {
   }
   const { id } = residentOf(user);
   const data = load();
-  return delay(data.households
-    .filter((household) => isMember(household, id))
-    .map((household) => ({ id: household.id, name: householdName(household, id) })));
+  return delay(data.households.filter((household) => isMember(household, id)).map(({ id: hid, name }) => ({ id: hid, name })));
 }
 
 export const HOUSEHOLD_NAME_MAX = 20;
 export const HOUSEHOLD_DESCRIPTION_MAX = 255;
 export const HOUSEHOLD_MESSAGES = {
   name: "Please enter a household name (max 20 characters)",
-  description: "The description can have at most 255 characters",
-  duplicateName: "You already own a household with this name",
-  nickname: "The nickname can have at most 20 characters"
+  description: "The description can have at most 255 characters"
 };
 
 /** US1 5a / 5b: texts per field, empty object when the household can be created. */
@@ -245,13 +224,6 @@ export async function createHousehold(user, name, description = "") {
 
   const resident = residentOf(user);
   const data = load();
-  const duplicate = data.households.some((item) =>
-    item.members.some((member) => member.id === resident.id && member.roles.includes("owner")) &&
-    item.name.trim().toLocaleLowerCase() === trimmed.toLocaleLowerCase()
-  );
-  if (duplicate) {
-    throw new ApiError("duplicate-household-name", HOUSEHOLD_MESSAGES.duplicateName, 409, { name: HOUSEHOLD_MESSAGES.duplicateName });
-  }
   const household = {
     id: `hh-${Date.now().toString(36)}`,
     name: trimmed,
@@ -261,7 +233,7 @@ export async function createHousehold(user, name, description = "") {
   };
   data.households.push(household);
   save(data);
-  return delay({ id: household.id, name: household.name, description: household.description });
+  return delay({ id: household.id, name: household.name });
 }
 
 export const INVITATION_MESSAGES = {
@@ -367,28 +339,7 @@ export async function getHousehold(user, householdId) {
     await delay();
     throw new ApiError("not-found", "Household not found.");
   }
-  return delay({ ...household, ...householdSummary(household, id), meId: id });
-}
-
-/** HK-279: set the current resident's private household nickname. Blank clears it. */
-export async function setHouseholdNickname(user, householdId, nickname) {
-  if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "PATCH", `/households/${encodeURIComponent(householdId)}/nickname`, { nickname })).household;
-  }
-  const { data, household } = memberContext(user, householdId);
-  const residentId = residentOf(user).id;
-  const clean = String(nickname || "").trim();
-  if (clean.length > HOUSEHOLD_NAME_MAX) {
-    throw new ApiError("invalid", HOUSEHOLD_MESSAGES.nickname, 400, { nickname: HOUSEHOLD_MESSAGES.nickname });
-  }
-  household.nicknames = { ...(household.nicknames || {}) };
-  if (clean) {
-    household.nicknames[residentId] = clean;
-  } else {
-    delete household.nicknames[residentId];
-  }
-  save(data);
-  return delay(householdSummary(household, residentId));
+  return delay({ ...household, meId: id });
 }
 
 const ONLY_OWNER_ROLES = "Only the owner can change roles.";
@@ -488,14 +439,6 @@ export async function changeRole(user, householdId, memberId, action) {
     if (target.id === me.id) {
       throw new ApiError("hand-over-first", "Hand over the owner role to another housemate first");
     }
-    const duplicateOwnerName = data.households.some((item) =>
-      item.id !== household.id &&
-      item.name.trim().toLocaleLowerCase() === household.name.trim().toLocaleLowerCase() &&
-      item.members.some((member) => member.id === target.id && member.roles.includes("owner"))
-    );
-    if (duplicateOwnerName) {
-      throw new ApiError("duplicate-household-name", "The new owner already owns a household with this name", 409);
-    }
     target.roles = ["owner", "manager"];
     me.roles = ["manager"];
   } else {
@@ -515,7 +458,7 @@ export async function listMyMemberships(user) {
   const memberships = load()
     .households.map((household) => {
       const me = household.members.find((member) => member.id === id);
-      return me ? { id: household.id, name: householdName(household, id), roles: me.roles, cookies: me.cookies } : null;
+      return me ? { id: household.id, name: household.name, roles: me.roles, cookies: me.cookies } : null;
     })
     .filter(Boolean);
   return delay(memberships);
@@ -597,7 +540,7 @@ export async function listHouseholdHistory(user, householdId) {
     .map((member) => ({ id: member.id, name: member.name, cookies: member.cookies }))
     .sort((a, b) => b.cookies - a.cookies);
 
-  return delay({ meId: id, householdName: householdName(household, id), completed, totals });
+  return delay({ meId: id, householdName: household.name, completed, totals });
 }
 
 /** US10 2a–2b (HK-87): the resident's own completed tasks and cookies across all households. */
@@ -609,7 +552,8 @@ export async function listMyHistory(user) {
   const households = load().households.filter((household) => isMember(household, id));
 
   const perHousehold = households.map((household) => ({
-    ...householdSummary(household, id),
+    id: household.id,
+    name: household.name,
     cookies: household.members.find((member) => member.id === id).cookies
   }));
 
@@ -619,7 +563,7 @@ export async function listMyHistory(user) {
         .filter((task) => task.memberId === id)
         .map((task) => ({
           ...task,
-          householdName: householdName(household, id),
+          householdName: household.name,
           markedByName: nameOf(household, task.markedById || task.memberId)
         }))
     )
@@ -718,7 +662,7 @@ export async function deleteHousehold(user, householdId, confirmName) {
   if (!me.roles.includes("owner")) {
     throw new ApiError("not-owner", MEMBERSHIP_MESSAGES.onlyOwnerDeletes, 403);
   }
-  if (String(confirmName || "").trim() !== householdName(household, me.id)) {
+  if (String(confirmName || "").trim() !== household.name) {
     throw new ApiError("name-mismatch", MEMBERSHIP_MESSAGES.nameMismatch, 400, { name: MEMBERSHIP_MESSAGES.nameMismatch });
   }
   data.households = data.households.filter((item) => item.id !== household.id);
@@ -728,7 +672,7 @@ export async function deleteHousehold(user, householdId, confirmName) {
 
 function deletionPreview(data, residentId) {
   const mine = data.households.filter((household) => isMember(household, residentId));
-  const pick = (household) => ({ id: household.id, name: householdName(household, residentId) });
+  const pick = ({ id, name }) => ({ id, name });
   const alone = (household) => household.members.length === 1;
   const owns = (household) => household.members.find((member) => member.id === residentId).roles.includes("owner");
   return {

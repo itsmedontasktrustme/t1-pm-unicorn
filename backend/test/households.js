@@ -53,13 +53,6 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
       expect(res).to.have.status(400);
       expect(res.body.fields).to.deep.equal({ description: "The description can have at most 255 characters" });
     });
-
-    it("requires names to be unique per owner, ignoring case and outer whitespace", async () => {
-      const res = await owner.post("/api/households", { name: "  the burrow  " });
-      expect(res).to.have.status(409);
-      expect(res.body).to.include({ code: "duplicate-household-name" });
-      expect(res.body.fields).to.deep.equal({ name: "You already own a household with this name" });
-    });
   });
 
   describe("HK-61 household view", () => {
@@ -112,27 +105,6 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
     it("does not show a profile of someone outside the household", async () => {
       const res = await owner.get(`/api/households/${household.id}/members/${stranger.id}`);
       expect(res).to.have.status(404);
-    });
-
-    it("lets each housemate privately nickname a household and clear it", async () => {
-      const set = await housemate.patch(`/api/households/${household.id}/nickname`, { nickname: "  Our Place  " });
-      expect(set).to.have.status(200);
-      expect(set.body.household).to.include({ name: "Our Place", originalName: "The Burrow", nickname: "Our Place" });
-
-      const mine = await housemate.get("/api/households");
-      expect(mine.body.households.find((item) => item.id === household.id)).to.include({ name: "Our Place" });
-      const theirs = await owner.get("/api/households");
-      expect(theirs.body.households.find((item) => item.id === household.id)).to.include({ name: "The Burrow" });
-
-      await housemate.patch(`/api/households/${household.id}/nickname`, { nickname: "   " });
-      const cleared = await housemate.get(`/api/households/${household.id}`);
-      expect(cleared.body.household).to.include({ name: "The Burrow", nickname: "" });
-    });
-
-    it("limits nicknames to 20 characters", async () => {
-      const res = await housemate.patch(`/api/households/${household.id}/nickname`, { nickname: "x".repeat(21) });
-      expect(res).to.have.status(400);
-      expect(res.body.fields).to.deep.equal({ nickname: "The nickname can have at most 20 characters" });
     });
   });
 });

@@ -45,13 +45,6 @@ describe("HK-52 US4 managing roles", () => {
     expect(denied.body).to.include({ code: "not-owner", error: "Only the owner can change roles." });
   });
 
-  it("does not hand over ownership when the new owner has the same household name", async () => {
-    expect(await ron.post("/api/households", { name: "gryffindor tower" })).to.have.status(200);
-    const res = await role(owner, ron, "hand-over-owner");
-    expect(res).to.have.status(409);
-    expect(res.body).to.include({ code: "duplicate-household-name" });
-  });
-
   it("6a: the owner cannot remove the manager role from themselves", async () => {
     const res = await role(owner, owner, "remove-manager");
     expect(res).to.have.status(400);
