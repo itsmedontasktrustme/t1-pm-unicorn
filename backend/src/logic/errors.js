@@ -21,7 +21,7 @@ class ApiError extends Error {
 const badRequest = (message, code = "invalid", fields = null) => new ApiError(400, code, message, fields);
 const forbidden = (message, code = "forbidden") => new ApiError(403, code, message);
 const notFound = (message, code = "not-found") => new ApiError(404, code, message);
-const conflict = (message, code = "conflict", fields = null) => new ApiError(409, code, message, fields);
+const conflict = (message, code = "conflict") => new ApiError(409, code, message);
 
 /** Wraps an async route handler so a thrown ApiError becomes the JSON answer. */
 function handle(fn) {

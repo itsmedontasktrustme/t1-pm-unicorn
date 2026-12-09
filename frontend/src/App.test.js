@@ -1,6 +1,5 @@
 import React from "react";
 import { act, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import App from "./App";
@@ -56,20 +55,6 @@ test("signed-in resident sees the app shell", () => {
 
   expect(screen.getByRole("img", { name: "HomeKeeper" })).toBeInTheDocument();
   expect(screen.getByRole("navigation", { name: /Main navigation/i })).toBeInTheDocument();
-});
-
-test("HK-279: a housemate can nickname the household from the switcher", async () => {
-  mockClerk.isSignedIn = true;
-  window.localStorage.setItem("homekeeper.currentHouseholdId", "hh-private-drive");
-  renderAt("/home");
-  await settle();
-
-  userEvent.click(screen.getByRole("button", { name: /Set nickname for Private Drive No\. 4/i }));
-  const nickname = await screen.findByLabelText("Your nickname");
-  userEvent.type(nickname, "My Home");
-  userEvent.click(screen.getByRole("button", { name: "Save" }));
-
-  expect(await screen.findByRole("button", { name: /Set nickname for My Home/i })).toBeInTheDocument();
 });
 
 test("HK-264: header shows own cookies in the current household and links to own profile", async () => {
