@@ -10,7 +10,7 @@ const { ApiError } = require("./errors");
 const NAME_MAX = 50;
 
 function toResident(row) {
-  return { id: String(row.id), name: row.name, email: row.email || null };
+  return { id: String(row.id), name: row.name, email: row.email || null, nickname: row.nickname };
 }
 
 function cleanName(name, email) {

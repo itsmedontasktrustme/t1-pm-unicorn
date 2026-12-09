@@ -39,6 +39,24 @@ describe("HK-55 / HK-58 resident on sign-in (/api/me)", () => {
       expect(rows).to.have.length(1);
     });
 
+    it("HK-162: the nickname defaults to the first word of the name and stays when the name changes", async () => {
+      const sub = uniqueUserId("nickname");
+      const auth = bearer({ sub });
+
+      const first = await chai.request(app).post("/api/me").set("Authorization", auth).send({ name: "  Luna Lovegood " });
+      expect(first.body.resident).to.include({ name: "Luna Lovegood", nickname: "Luna" });
+
+      const renamed = await chai.request(app).post("/api/me").set("Authorization", auth).send({ name: "Luna Scamander" });
+      expect(renamed.body.resident).to.include({ name: "Luna Scamander", nickname: "Luna" });
+
+      const long = await chai
+        .request(app)
+        .post("/api/me")
+        .set("Authorization", bearer({ sub: uniqueUserId("longname") }))
+        .send({ name: "Wolfeschlegelsteinhausen Bergerdorff" });
+      expect(long.body.resident.nickname).to.equal("Wolfeschlegelsteinha");
+    });
+
     it("takes the identity from the token, not from the body", async () => {
       const sub = uniqueUserId("token");
       const res = await chai

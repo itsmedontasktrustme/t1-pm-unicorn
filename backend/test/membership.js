@@ -202,7 +202,7 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
       expect(history.totals).to.deep.include({ id: ron.id, name: "Ron", cookies: 4 });
 
       const row = await database("resident").where({ id: ron.id }).first();
-      expect(row).to.include({ name: "Ron", email: null, auth_user_id: null });
+      expect(row).to.include({ name: "Ron", nickname: "Ron", email: null, auth_user_id: null });
 
       // The old session is no longer a resident; signing in again (POST /api/me) creates a new one.
       expect(await ron.get("/api/me")).to.have.status(401);

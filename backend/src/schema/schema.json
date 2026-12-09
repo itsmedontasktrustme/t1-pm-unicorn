@@ -3170,6 +3170,13 @@
             "type": "string",
             "format": "email"
           },
+          "nickname": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "readOnly": true,
+            "description": "Name shown to other residents (BR-RES-05 … 07); defaults to the first word of name."
+          },
           "roles": {
             "type": "array",
             "items": {
