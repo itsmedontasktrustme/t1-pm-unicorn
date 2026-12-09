@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useUser } from "@clerk/react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import wordmark from "./assets/wordmark.svg";
@@ -24,6 +25,8 @@ import WelcomePage from "./pages/auth/WelcomePage";
 import HouseholdStartPage from "./pages/household/HouseholdStartPage";
 import { CurrentHouseholdProvider, useCurrentHousehold } from "./logic/CurrentHousehold";
 import { useSignInLogging } from "./logic/authEvents";
+import useResident from "./logic/useResident";
+import { getHousehold, HOUSEHOLD_NAME_MAX, setHouseholdNickname } from "./api/households";
 import CookieCounter from "./components/shell/CookieCounter";
 import ProfileLink from "./components/shell/ProfileLink";
 import SessionExpired, { useSessionExpired } from "./components/shell/SessionExpired";
@@ -50,31 +53,92 @@ const ONBOARDING_PATHS = ["/welcome", "/household/new", "/household/join"];
 // Development-only pages that must work without signing in.
 const DEV_PUBLIC_PATHS = process.env.NODE_ENV !== "production" ? ["/ui-states"] : [];
 
-// Current household under the app name; a switcher when the resident is in several (HK-60).
+// Current household under the app name; a switcher and each housemate's private nickname (HK-279).
 function HouseholdSwitcher() {
-  const { households, current, select } = useCurrentHousehold();
+  const { user } = useResident();
+  const { households, current, select, refresh } = useCurrentHousehold();
+  const [editing, setEditing] = useState(false);
+  const [nickname, setNickname] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   if (!current) {
     return <div className="brand-subtitle">&nbsp;</div>;
   }
 
-  if (households.length < 2) {
-    return <div className="brand-subtitle">{current.name}</div>;
-  }
+  const startEditing = async () => {
+    setNickname("");
+    setError("");
+    setEditing(true);
+    try {
+      const household = await getHousehold(user, current.id);
+      setNickname(household.nickname || "");
+    } catch (loadError) {
+      setError(loadError.message || "Could not load the nickname.");
+    }
+  };
+
+  const saveNickname = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await setHouseholdNickname(user, current.id, nickname);
+      refresh();
+      setEditing(false);
+    } catch (saveError) {
+      setError(saveError.fields?.nickname || saveError.message || "Could not save the nickname.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <select
-      className="brand-switcher"
-      aria-label="Switch household"
-      value={current.id}
-      onChange={(event) => select(event.target.value)}
-    >
-      {households.map((household) => (
-        <option key={household.id} value={household.id}>
-          {household.name}
-        </option>
-      ))}
-    </select>
+    <div className="brand-household">
+      <div className="brand-household__row">
+        {households.length < 2 ? (
+          <div className="brand-subtitle">{current.name}</div>
+        ) : (
+          <select
+            className="brand-switcher"
+            aria-label="Switch household"
+            value={current.id}
+            onChange={(event) => {
+              select(event.target.value);
+              setEditing(false);
+            }}
+          >
+            {households.map((household) => (
+              <option key={household.id} value={household.id}>
+                {household.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="button" className="brand-household__edit" aria-label={`Set nickname for ${current.name}`} onClick={startEditing}>
+          ✎
+        </button>
+      </div>
+      {editing && (
+        <form className="brand-household__form" onSubmit={saveNickname} noValidate>
+          <label htmlFor="household-nickname">Your nickname</label>
+          <input
+            id="household-nickname"
+            value={nickname}
+            maxLength={HOUSEHOLD_NAME_MAX}
+            placeholder={current.originalName || current.name}
+            onChange={(event) => setNickname(event.target.value)}
+            autoFocus
+          />
+          <small>Blank uses the household’s original name.</small>
+          {error && <span className="brand-household__error" role="alert">{error}</span>}
+          <div>
+            <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 
