@@ -2,12 +2,12 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Homekeeper REST API",
-    "description": "API for managing households, residents, housemates and tasks.",
-    "version": "1.0.0"
+    "version": "2.0.0",
+    "description": "API for managing residents, households, housemates, invitations and tasks. Matches the implementation in main (8a0314e, 8 Dec 2026), including PR 16, HK-283 and the audit service (#19) (HK-286). Every successful call returns 200 with {\"ok\": true, ...}; errors return {\"ok\": false, \"code\", \"error\"}. Operations with \"x-status\": \"planned\" are agreed but not implemented yet."
   },
   "servers": [
     {
-      "url": "https://t1-pm-unicorn.cloud/home",
+      "url": "https://t1-pm-unicorn.cloud",
       "description": "Homekeeper production"
     }
   ],
@@ -17,32 +17,36 @@
   },
   "tags": [
     {
-      "name": "Household",
-      "description": "Operations for managing households"
+      "name": "Auth",
+      "description": "Sign-in and sign-out log"
     },
     {
       "name": "Resident",
-      "description": "Operations for managing residents"
+      "description": "The signed-in resident"
+    },
+    {
+      "name": "Household",
+      "description": "Households"
     },
     {
       "name": "Housemate",
-      "description": "Operations for managing household's residents (housemates)"
-    },
-    {
-      "name": "Auth",
-      "description": "Google sign-in (through Clerk): current identity and sign-in / sign-out audit log"
+      "description": "Membership and roles"
     },
     {
       "name": "Invitation",
-      "description": "Operations for managing invitations"
+      "description": "Invitation codes"
     },
     {
       "name": "Task",
-      "description": "Operations for managing household tasks"
+      "description": "Tasks (Sprint 3 scope)"
     },
     {
       "name": "History",
-      "description": "Operations for managing history records"
+      "description": "Completed tasks and cookies overview"
+    },
+    {
+      "name": "Audit",
+      "description": "Audit log (isolated audit service, since #19)"
     }
   ],
   "security": [
@@ -51,24 +55,2196 @@
     }
   ],
   "paths": {
-    "/auth/me": {
+    "/api/auth/me": {
       "get": {
         "tags": [
           "Auth"
         ],
-        "summary": "Identity of the signed-in resident",
-        "description": "Verifies the Clerk session token and returns the user and session it belongs to.",
-        "operationId": "getCurrentAuth",
+        "summary": "Identity of the signed-in user",
+        "operationId": "getAuthMe",
+        "description": "Returns the Clerk identity from the verified session token.",
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Identity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/auth/sign-in": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Log a sign-in",
+        "operationId": "logSignIn",
+        "description": "Writes a sign-in event to the technical sign-in log (auth_log). Not an audit record (BR-AUD-04).",
+        "responses": {
+          "200": {
+            "description": "Logged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/auth/sign-out": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Log a sign-out",
+        "operationId": "logSignOut",
+        "description": "Writes a sign-out event to the technical sign-in log (auth_log). Not an audit record (BR-AUD-04).",
+        "responses": {
+          "200": {
+            "description": "Logged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "post": {
+        "tags": [
+          "Resident"
+        ],
+        "summary": "Create or return the signed-in resident",
+        "operationId": "ensureResident",
+        "description": "Creates the resident on the first sign-in with Google, otherwise returns the existing one and refreshes name and e-mail from Google (BR-RES-01, 02, 04).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              },
+              "example": {
+                "name": "Franta Jetel",
+                "email": "franta.jetel@example.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "resident"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "resident": {
+                      "$ref": "#/components/schemas/Resident"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "resident": {
+                    "id": "2001",
+                    "name": "Franta Jetel",
+                    "email": "franta.jetel@example.com"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Resident"
+        ],
+        "summary": "Signed-in resident",
+        "operationId": "getMe",
+        "description": "Returns the signed-in resident (BR-RES-06).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "resident"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "resident": {
+                      "$ref": "#/components/schemas/Resident"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "resident": {
+                    "id": "2001",
+                    "name": "Franta Jetel",
+                    "email": "franta.jetel@example.com"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Resident"
+        ],
+        "summary": "Change the nickname",
+        "operationId": "updateNickname",
+        "description": "**Planned, not implemented yet (HK-280).** The resident changes their nickname: 1–20 characters after trimming, not unique (BR-RES-05, 07). Other residents see only the nickname (BR-RES-06).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "nickname"
+                ],
+                "properties": {
+                  "nickname": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  }
+                }
+              },
+              "example": {
+                "nickname": "Franta"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "resident"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "resident": {
+                      "$ref": "#/components/schemas/Resident"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "resident": {
+                    "id": "2001",
+                    "name": "Franta Jetel",
+                    "email": "franta.jetel@example.com",
+                    "nickname": "Franta"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-status": "planned",
+        "x-jira": "HK-280"
+      },
+      "delete": {
+        "tags": [
+          "Resident"
+        ],
+        "summary": "Delete own account",
+        "operationId": "deleteAccount",
+        "description": "Deletes the account in one transaction: households where the resident is the only housemate are deleted, the resident leaves the others (their TO DO tasks lose the assignee), name and e-mail are removed (BR-RES-08–12). Rejected with 409 `owner-of-households` while the resident owns a household with other housemates.",
+        "responses": {
+          "200": {
+            "description": "Account deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/me/deletion": {
+      "get": {
+        "tags": [
+          "Resident"
+        ],
+        "summary": "Preview of deleting the account",
+        "operationId": "getAccountDeletionPreview",
+        "description": "What deleting the account would do, shown before the resident confirms (BR-RES-08–11).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "deletion"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "deletion": {
+                      "$ref": "#/components/schemas/DeletionPlan"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "deletion": {
+                    "blocking": [],
+                    "deleted": [
+                      {
+                        "id": "1002",
+                        "name": "Garsonka"
+                      }
+                    ],
+                    "left": [
+                      {
+                        "id": "1001",
+                        "name": "Pařezová chaloupka",
+                        "description": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/me/households": {
+      "get": {
+        "tags": [
+          "Resident"
+        ],
+        "summary": "Households of the resident with roles and cookies",
+        "operationId": "listMyMemberships",
+        "description": "Memberships of the signed-in resident (BR-HH-24).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "memberships"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "memberships": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Membership"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "memberships": [
+                    {
+                      "id": "1001",
+                      "name": "Pařezová chaloupka",
+                      "roles": [
+                        "owner",
+                        "manager"
+                      ],
+                      "cookies": 12
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/me/history": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "Own completed tasks and cookies in all households",
+        "operationId": "getMyHistory",
+        "description": "Completed tasks of the resident and cookies per household (US10, BR-HIST-04).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "meId",
+                    "totalCookies",
+                    "perHousehold",
+                    "completed"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "meId": {
+                      "type": "string"
+                    },
+                    "totalCookies": {
+                      "type": "integer"
+                    },
+                    "perHousehold": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Membership"
+                      }
+                    },
+                    "completed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CompletedTask"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households": {
+      "get": {
+        "tags": [
+          "Household"
+        ],
+        "summary": "Households of the signed-in resident",
+        "operationId": "listMyHouseholds",
+        "description": "Households the resident is a housemate of (BR-HH-24).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "households"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "households": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HouseholdSummary"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "households": [
+                    {
+                      "id": "1001",
+                      "name": "Pařezová chaloupka"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Household"
+        ],
+        "summary": "Create a household",
+        "operationId": "createHousehold",
+        "description": "Creates a household; the creator becomes a housemate, the owner and a manager (BR-HH-10–13).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdInput"
+              },
+              "example": {
+                "name": "Pařezová chaloupka",
+                "description": "Chaloupka v mechu a kapradí"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "household"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "household": {
+                      "$ref": "#/components/schemas/Household"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "household": {
+                    "id": "1001",
+                    "name": "Pařezová chaloupka",
+                    "description": "Chaloupka v mechu a kapradí"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}": {
+      "parameters": [
+        {
+          "name": "householdId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "description": "ID of the household."
+        }
+      ],
+      "get": {
+        "tags": [
+          "Household"
+        ],
+        "summary": "Household details",
+        "operationId": "getHousehold",
+        "description": "Household with its housemates (roles, cookies) and tasks. A resident who is not a housemate gets 404 (BR-HH-04, 23, 25).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "household"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "household": {
+                      "$ref": "#/components/schemas/HouseholdDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Household"
+        ],
+        "summary": "Edit name and description",
+        "operationId": "updateHousehold",
+        "description": "**Planned, not implemented yet (Jira task to be created).** Only the owner edits the name and description; both fields are sent, the unchanged one with its current value. Same validation as creating (BR-HH-11, 12, 15).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdInput"
+              },
+              "example": {
+                "name": "Chaloupka 2",
+                "description": "Chaloupka v mechu a kapradí"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "household"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "household": {
+                      "$ref": "#/components/schemas/Household"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "household": {
+                    "id": "1001",
+                    "name": "Chaloupka 2",
+                    "description": "Chaloupka v mechu a kapradí"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-status": "planned",
+        "x-jira": "Jira task to be created"
+      },
+      "delete": {
+        "tags": [
+          "Household"
+        ],
+        "summary": "Delete the household",
+        "operationId": "deleteHousehold",
+        "description": "Only the owner deletes the household; the typed name must match (BR-HH-60–65). Housemates, roles, invitations and tasks are removed; audit and completion records stay.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The household name typed by the owner."
+                  }
+                }
+              },
+              "example": {
+                "name": "Pařezová chaloupka"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Household deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/history": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "Completed tasks and cookie totals of a household",
+        "operationId": "getHouseholdHistory",
+        "description": "Completed tasks of the household and every housemate's cookies; residents who left still count (US10, BR-HH-55, BR-HIST-03).",
+        "parameters": [
+          {
+            "name": "householdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the household."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "meId",
+                    "householdName",
+                    "completed",
+                    "totals"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "meId": {
+                      "type": "string"
+                    },
+                    "householdName": {
+                      "type": "string"
+                    },
+                    "completed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CompletedTask"
+                      }
+                    },
+                    "totals": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CookieTotal"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/members/{memberId}": {
+      "parameters": [
+        {
+          "name": "householdId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "description": "ID of the household."
+        },
+        {
+          "name": "memberId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "description": "Resident ID of the housemate."
+        }
+      ],
+      "get": {
+        "tags": [
+          "Housemate"
+        ],
+        "summary": "Housemate profile",
+        "operationId": "getMemberProfile",
+        "description": "Housemate with current and recently completed tasks (BR-HH-25).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "profile"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "profile": {
+                      "$ref": "#/components/schemas/MemberProfile"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Housemate"
+        ],
+        "summary": "Remove a housemate",
+        "operationId": "removeHousemate",
+        "description": "The owner removes a housemate; their TO DO tasks lose the assignee (BR-HH-50, 52–57). Answers with the updated household.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "household"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "household": {
+                      "$ref": "#/components/schemas/HouseholdDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/members/{memberId}/role": {
+      "post": {
+        "tags": [
+          "Housemate"
+        ],
+        "summary": "Change a role",
+        "operationId": "changeRole",
+        "description": "The owner grants or revokes the manager role or hands over the owner role (BR-HH-31–40).",
+        "parameters": [
+          {
+            "name": "householdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the household."
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Resident ID of the housemate."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "grant-manager",
+                      "remove-manager",
+                      "hand-over-owner"
+                    ]
+                  }
+                }
+              },
+              "example": {
+                "action": "grant-manager"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "household"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "household": {
+                      "$ref": "#/components/schemas/HouseholdDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/leave": {
+      "post": {
+        "tags": [
+          "Housemate"
+        ],
+        "summary": "Leave the household",
+        "operationId": "leaveHousehold",
+        "description": "A housemate who is not the owner leaves; their TO DO tasks lose the assignee (BR-HH-51–55). The owner gets 409 `owner-cannot-leave`.",
+        "parameters": [
+          {
+            "name": "householdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the household."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/invitation": {
+      "parameters": [
+        {
+          "name": "householdId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "description": "ID of the household."
+        }
+      ],
+      "get": {
+        "tags": [
+          "Invitation"
+        ],
+        "summary": "Valid invitation of the household",
+        "operationId": "getInvitation",
+        "description": "The currently valid invitation, or null (BR-INV-04).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "invitation"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "invitation": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Invitation"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "invitation": {
+                    "code": "K7P2QX",
+                    "expiresAt": "2027-11-08T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Invitation"
+        ],
+        "summary": "Generate a new invitation code",
+        "operationId": "createInvitation",
+        "description": "Only the owner; the code is valid 7 days and can be used once. The previous code stops being valid but is kept (BR-INV-01–03, 07, 10, 12).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "invitation"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "invitation": {
+                      "$ref": "#/components/schemas/Invitation"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "invitation": {
+                    "code": "K7P2QX",
+                    "expiresAt": "2027-11-08T10:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/invitations/{code}": {
+      "get": {
+        "tags": [
+          "Invitation"
+        ],
+        "summary": "Preview an invitation",
+        "operationId": "previewInvitation",
+        "description": "Household name and who invited, shown before joining (BR-INV-05). Invalid, expired or used codes give 404 `invitation-invalid`.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "description": "Invitation code."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "invitation"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "invitation": {
+                      "$ref": "#/components/schemas/InvitationPreview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/invitations/join": {
+      "post": {
+        "tags": [
+          "Invitation"
+        ],
+        "summary": "Join a household with a code",
+        "operationId": "joinWithCode",
+        "description": "The resident becomes a housemate at once and the code is used (BR-INV-06–08).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "maxLength": 16
+                  }
+                }
+              },
+              "example": {
+                "code": "K7P2QX"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "household"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "household": {
+                      "$ref": "#/components/schemas/HouseholdSummary"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "household": {
+                    "id": "1001",
+                    "name": "Pařezová chaloupka"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/tasks": {
+      "parameters": [
+        {
+          "name": "householdId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "description": "ID of the household."
+        }
+      ],
+      "get": {
+        "tags": [
+          "Task"
+        ],
+        "summary": "Tasks of a household",
+        "operationId": "listTasks",
+        "description": "Tasks, housemates for assigning and whether the resident is a manager (BR-TASK-01, 37).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "tasks",
+                    "members",
+                    "me",
+                    "isManager"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Task"
+                      }
+                    },
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MemberSummary"
+                      }
+                    },
+                    "me": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "isManager": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Task"
+        ],
+        "summary": "Create a task",
+        "operationId": "createTask",
+        "description": "Only a manager; optionally with an assignee (BR-TASK-02, 03, 07, 10, 11).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskInput"
+              },
+              "example": {
+                "title": "Vynést odpadky",
+                "cookies": 5,
+                "due": "2027-11-10T18:00:00.000Z",
+                "assigneeId": "2002"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "task"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "task": {
+                    "id": "5001",
+                    "title": "Vynést odpadky",
+                    "description": "Vynést tříděný odpad",
+                    "assigneeId": "2002",
+                    "assigneeName": "Václav Trachta",
+                    "managerId": "2001",
+                    "managerName": "Franta Jetel",
+                    "due": "2027-11-10T18:00:00.000Z",
+                    "cookies": 5,
+                    "status": "assigned",
+                    "completedAt": null,
+                    "markedById": null,
+                    "markedByName": null,
+                    "creditedCookies": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/tasks/{taskId}": {
+      "parameters": [
+        {
+          "name": "householdId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "description": "ID of the household."
+        },
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "description": "ID of the task."
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Task"
+        ],
+        "summary": "Edit a TO DO task",
+        "operationId": "updateTask",
+        "description": "Any manager edits a TO DO task (BR-TASK-03, 04).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskInput"
+              },
+              "example": {
+                "title": "Vynést odpadky",
+                "cookies": 3
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "task"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Task"
+        ],
+        "summary": "Delete a TO DO task",
+        "operationId": "deleteTask",
+        "description": "Any manager deletes a TO DO task (BR-TASK-06).",
+        "responses": {
+          "200": {
+            "description": "Task deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/tasks/{taskId}/assign": {
+      "post": {
+        "tags": [
+          "Task"
+        ],
+        "summary": "Assign or reassign",
+        "operationId": "assignTask",
+        "description": "Any manager assigns a TO DO task to a housemate or reassigns it (BR-TASK-05, 13, 14).",
+        "parameters": [
+          {
+            "name": "householdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the household."
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the task."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "assigneeId"
+                ],
+                "properties": {
+                  "assigneeId": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "assigneeId": "2002"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "task"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/tasks/{taskId}/pick-up": {
+      "post": {
+        "tags": [
+          "Task"
+        ],
+        "summary": "Pick up an unassigned task",
+        "operationId": "pickUpTask",
+        "description": "Any housemate picks up an unassigned TO DO task (BR-TASK-12, 20).",
+        "parameters": [
+          {
+            "name": "householdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the household."
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the task."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "task"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/tasks/{taskId}/done": {
+      "post": {
+        "tags": [
+          "Task"
+        ],
+        "summary": "Mark as done",
+        "operationId": "markTaskDone",
+        "description": "Only the assignee; cookies are credited only by the due date (BR-TASK-15, 22, 27, BR-CK-02).",
+        "parameters": [
+          {
+            "name": "householdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the household."
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the task."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "task",
+                    "credited"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    "credited": {
+                      "type": "integer",
+                      "description": "Cookies credited (0 after the due date)."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/tasks/{taskId}/return": {
+      "post": {
+        "tags": [
+          "Task"
+        ],
+        "summary": "Return a DONE task to TO DO",
+        "operationId": "returnTask",
+        "description": "Any manager; the cookies no longer count (BR-TASK-17, 26, 32, BR-CK-05).",
+        "parameters": [
+          {
+            "name": "householdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the household."
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the task."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "task"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/tasks/{taskId}/unassign": {
+      "post": {
+        "tags": [
+          "Task"
+        ],
+        "summary": "Remove the assignee",
+        "operationId": "unassignTask",
+        "description": "**Planned, not implemented yet (HK-281).** Any manager removes the assignee of a TO DO task; the task can be picked up again (BR-TASK-36). Sprint 3.",
+        "parameters": [
+          {
+            "name": "householdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the household."
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the task."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "task"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-status": "planned",
+        "x-jira": "HK-281"
+      }
+    },
+    "/api/audit": {
+      "servers": [
+        {
+          "url": "http://audit:82",
+          "description": "Internal audit service; only the backend calls it (not exposed by nginx)"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Own audit records (audit service)",
+        "operationId": "listAuditRecords",
+        "description": "Audit records of the signed-in user, newest first, 20 per page at most. Called by the backend on behalf of the user.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Store an audit record (audit service)",
+        "operationId": "createAuditRecord",
+        "description": "Stores one record. The backend sends one for every data change (component = entity, details = {entityId, actorId, householdId, operation}) and one for every HTTP request (component = http). Records cannot be changed or deleted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "component",
+                  "action"
+                ],
+                "properties": {
+                  "component": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "action": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "source": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "details": {
+                    "type": [
+                      "object",
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "user_id": {
+                    "type": "string",
+                    "description": "Optional; must match the signed-in user."
+                  }
+                }
+              },
+              "example": {
+                "component": "task",
+                "action": "Marked task 'Vynést odpadky' as done",
+                "source": "backend",
+                "details": {
+                  "entityId": 5001,
+                  "actorId": 2002,
+                  "householdId": 1001,
+                  "operation": "update"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "ok": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "id": {
+                      "type": "integer"
                     },
                     "userId": {
                       "type": "string"
@@ -77,56 +2253,88 @@
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "description": "SHA-256 of the session ID"
+                    },
+                    "component": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string"
+                    },
+                    "recordedAt": {
+                      "type": "string",
+                      "format": "date-time"
                     }
                   }
-                },
-                "example": {
-                  "ok": true,
-                  "userId": "user_2abc",
-                  "sessionId": "sess_2xyz"
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
           }
         }
       }
     },
-    "/auth/sign-in": {
+    "/api/history/action": {
       "post": {
         "tags": [
-          "Auth"
+          "Audit"
         ],
-        "summary": "Log a sign-in",
-        "description": "Called by the frontend once a Clerk session is active after Google sign-in. Logged once per session (auth_log + history).",
-        "operationId": "logSignIn",
+        "summary": "Report a user action from the app",
+        "operationId": "reportAction",
+        "description": "The frontend reports page loads and clicks; the backend forwards them to the audit service (source = web-app). A user field that does not match the signed-in user → 403.",
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "component",
+                  "action"
+                ],
                 "properties": {
+                  "component": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
                   "user": {
                     "type": "object",
-                    "description": "Only used for a readable log line; identity comes from the token.",
                     "properties": {
+                      "id": {
+                        "type": "string"
+                      },
                       "fullName": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       }
                     }
+                  },
+                  "details": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               },
               "example": {
+                "component": "TasksPage",
+                "action": "page-load",
                 "user": {
-                  "fullName": "Harry Potter"
+                  "id": "user_2abc123"
                 }
               }
             }
@@ -134,137 +2342,33 @@
         },
         "responses": {
           "200": {
-            "description": "Event logged (or already logged for this session)",
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthEvent"
-                },
-                "example": {
-                  "ok": true,
-                  "event": "sign-in",
-                  "userId": "user_2abc",
-                  "sessionId": "sess_2xyz",
-                  "recorded": true,
-                  "persisted": true
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/auth/sign-out": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Log a sign-out",
-        "description": "Called by the frontend right before signing out of Clerk, while the token is still valid. Logged once per session.",
-        "operationId": "logSignOut",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "user": {
-                    "type": "object",
-                    "description": "Only used for a readable log line; identity comes from the token.",
-                    "properties": {
-                      "fullName": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      }
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "persisted",
+                    "id",
+                    "message"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "persisted": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
                     }
                   }
                 }
-              },
-              "example": {
-                "user": {
-                  "fullName": "Harry Potter"
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Event logged (or already logged for this session)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthEvent"
-                },
-                "example": {
-                  "ok": true,
-                  "event": "sign-in",
-                  "userId": "user_2abc",
-                  "sessionId": "sess_2xyz",
-                  "recorded": true,
-                  "persisted": true
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/household": {
-      "post": {
-        "tags": [
-          "Household"
-        ],
-        "summary": "Create a new household",
-        "operationId": "createHousehold",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Household"
-              },
-              "example": {
-                "name": "Pařezová chaloupka",
-                "description": "Chaloupka v mechu a kapradí"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Household created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Household"
-                },
-                "example": {
-                  "id": 1001,
-                  "name": "Pařezová chaloupka",
-                  "description": "Chaloupka v mechu a kapradí"
-                }
               }
             }
           },
@@ -283,2173 +2387,51 @@
         }
       }
     },
-    "/household/{householdId}": {
-      "parameters": [
-        {
-          "name": "householdId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
+    "/api/history/action/{userId}": {
       "get": {
         "tags": [
-          "Household"
+          "Audit"
         ],
-        "summary": "Get household details by id",
-        "operationId": "getHouseholdById",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Household"
-                },
-                "example": {
-                  "id": 1001,
-                  "name": "Pařezová chaloupka",
-                  "description": "Chaloupka v mechu a kapradí"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Household not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "householdDoesNotExist",
-                  "message": "Household with id 1001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Household"
-        ],
-        "summary": "Update an existing household",
-        "operationId": "updateHousehold",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Household"
-              },
-              "example": {
-                "name": "Pařezová chaloupka",
-                "description": "Chaloupka v mechu a kapradí"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Household updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Household"
-                },
-                "example": {
-                  "id": 1001,
-                  "name": "Pařezová chaloupka",
-                  "description": "Chaloupka v mechu a kapradí"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Household not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "householdDoesNotExist",
-                  "message": "Household with id 1001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Household"
-        ],
-        "summary": "Delete a household",
-        "operationId": "deleteHousehold",
-        "responses": {
-          "204": {
-            "description": "Household deleted"
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/household/{householdId}/residents": {
-      "parameters": [
-        {
-          "name": "householdId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Household"
-        ],
-        "summary": "Get household residents",
-        "operationId": "getHouseholdResidents",
+        "summary": "Own audit records (through the backend)",
+        "operationId": "listMyAuditRecords",
+        "description": "The backend forwards to GET /api/audit of the audit service. userId must be the signed-in Clerk user (otherwise 403). Shown in the app under History → Audit.",
         "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Clerk user ID of the signed-in user."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
           {
             "name": "limit",
             "in": "query",
             "schema": {
               "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
+              "minimum": 1,
+              "maximum": 20,
+              "default": 20
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Page of records",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Resident"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 2001,
-                      "authUserId": "user_2abc123",
-                      "name": "Franta Jetel",
-                      "email": "franta.jetel@example.com",
-                      "roles": [
-                        "manager",
-                        "owner"
-                      ]
-                    },
-                    {
-                      "id": 2002,
-                      "authUserId": "user_3def456",
-                      "name": "Václav Trachta",
-                      "email": "vaclav.trachta@example.com",
-                      "roles": []
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 10,
-                    "pageSize": 5,
-                    "totalPages": 2,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/household/{householdId}/invitations": {
-      "parameters": [
-        {
-          "name": "householdId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Household"
-        ],
-        "summary": "Get household invitations",
-        "operationId": "getHouseholdInvitations",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Invitation"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 3001,
-                      "householdId": 1001,
-                      "residentId": 2001,
-                      "expirationDate": "2026-11-17T23:59:59Z"
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 1,
-                    "pageSize": 10,
-                    "totalPages": 1,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Household not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "householdDoesNotExist",
-                  "message": "Household with id 1001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/household/{householdId}/tasks": {
-      "parameters": [
-        {
-          "name": "householdId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Household"
-        ],
-        "summary": "Get household tasks",
-        "operationId": "getHouseholdTasks",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Task"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 4001,
-                      "name": "Vynést odpadky",
-                      "description": "Vynést tříděný odpad",
-                      "status": "todo",
-                      "householdId": 1001,
-                      "assigneeId": 2001,
-                      "managerId": 2001,
-                      "dueDate": "2026-11-10T23:59:59Z",
-                      "cookies": 2
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 1,
-                    "pageSize": 10,
-                    "totalPages": 1,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Household not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "householdDoesNotExist",
-                  "message": "Household with id 1001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/household/{householdId}/history": {
-      "parameters": [
-        {
-          "name": "householdId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Household"
-        ],
-        "summary": "Get household history records",
-        "operationId": "getHouseholdHistory",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/History"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 5001,
-                      "entity": "task",
-                      "entityId": 4001,
-                      "residentId": 2001,
-                      "householdId": 1001,
-                      "operation": "create",
-                      "action": "Created task Vynést odpadky",
-                      "createdTimestamp": "2026-11-10T12:00:00Z"
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 1,
-                    "pageSize": 10,
-                    "totalPages": 1,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Household not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "householdDoesNotExist",
-                  "message": "Household with id 1001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/resident": {
-      "post": {
-        "tags": [
-          "Resident"
-        ],
-        "summary": "Create a new resident",
-        "operationId": "createResident",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Resident"
-              },
-              "example": {
-                "authUserId": "user_2abc123",
-                "name": "Franta Jetel",
-                "email": "franta.jetel@example.com"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Resident created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Resident"
-                },
-                "example": {
-                  "id": 2001,
-                  "authUserId": "user_2abc123",
-                  "name": "Franta Jetel",
-                  "email": "franta.jetel@example.com"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/resident/{residentId}": {
-      "parameters": [
-        {
-          "name": "residentId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Resident"
-        ],
-        "summary": "Get resident details",
-        "operationId": "getResidentById",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Resident"
-                },
-                "example": {
-                  "id": 2001,
-                  "authUserId": "user_2abc123",
-                  "name": "Franta Jetel",
-                  "email": "franta.jetel@example.com"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Resident not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "residentDoesNotExist",
-                  "message": "Resident with id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Resident"
-        ],
-        "summary": "Update resident",
-        "operationId": "updateResident",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Resident"
-              },
-              "example": {
-                "authUserId": "user_2abc123",
-                "name": "Franta Jetel",
-                "email": "franta.jetel@example.com"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Resident"
-                },
-                "example": {
-                  "id": 2001,
-                  "authUserId": "user_2abc123",
-                  "name": "Franta Jetel",
-                  "email": "franta.jetel@example.com"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Resident"
-        ],
-        "summary": "Delete resident",
-        "operationId": "deleteResident",
-        "responses": {
-          "204": {
-            "description": "Resident deleted"
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/resident/{residentId}/households": {
-      "parameters": [
-        {
-          "name": "residentId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Resident"
-        ],
-        "summary": "Get list of resident's households",
-        "operationId": "getResidentHouseholdList",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Household"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 1001,
-                      "name": "Pařezová chaloupka",
-                      "description": "Chaloupka v mechu a kapradí"
-                    },
-                    {
-                      "id": 1002,
-                      "name": "Rybníček Brčálník",
-                      "description": "Rybníček Brčálník za mlhou, která by se dala krájet"
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 10,
-                    "pageSize": 5,
-                    "totalPages": 2,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Resident not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "residentDoesNotExist",
-                  "message": "Resident with id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/resident/{residentId}/invitations": {
-      "parameters": [
-        {
-          "name": "residentId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Resident"
-        ],
-        "summary": "Get resident invitations",
-        "operationId": "getResidentInvitations",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Invitation"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 3001,
-                      "householdId": 1001,
-                      "residentId": 2001,
-                      "expirationDate": "2026-11-17T23:59:59Z"
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 1,
-                    "pageSize": 10,
-                    "totalPages": 1,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Resident not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "residentDoesNotExist",
-                  "message": "Resident with id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/resident/{residentId}/tasks": {
-      "parameters": [
-        {
-          "name": "residentId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Resident"
-        ],
-        "summary": "Get list of resident's tasks",
-        "operationId": "getResidentTaskList",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Task"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 4001,
-                      "name": "Vynést odpadky",
-                      "description": "Vynést tříděný odpad",
-                      "status": "todo",
-                      "householdId": 1001,
-                      "assigneeId": 2001,
-                      "managerId": 2002,
-                      "dueDate": "2026-11-10",
-                      "cookies": 2
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 1,
-                    "pageSize": 10,
-                    "totalPages": 1,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Resident not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "residentDoesNotExist",
-                  "message": "Resident with id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/resident/{residentId}/history": {
-      "parameters": [
-        {
-          "name": "residentId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Resident"
-        ],
-        "summary": "Get resident's history records",
-        "operationId": "getResidentHistory",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/History"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 5001,
-                      "entity": "task",
-                      "entityId": 4001,
-                      "residentId": 2001,
-                      "householdId": 1001,
-                      "operation": "create",
-                      "action": "Created task Vynést odpadky",
-                      "createdTimestamp": "2026-11-10T12:00:00Z"
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 1,
-                    "pageSize": 10,
-                    "totalPages": 1,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Resident not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "residentDoesNotExist",
-                  "message": "Resident with id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/residents": {
-      "get": {
-        "tags": [
-          "Resident"
-        ],
-        "summary": "Get residents",
-        "operationId": "getResidents",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "name",
-            "in": "query",
-            "description": "Resident's name",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "email",
-            "in": "query",
-            "description": "Resident's email",
-            "schema": {
-              "type": "string",
-              "format": "email"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Resident"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 2001,
-                      "authUserId": "user_2abc123",
-                      "name": "Franta Jetel",
-                      "email": "franta.jetel@example.com"
-                    },
-                    {
-                      "id": 2002,
-                      "authUserId": "user_3def456",
-                      "name": "Václav Trachta",
-                      "email": "vaclav.trachta@example.com"
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 2,
-                    "pageSize": 10,
-                    "totalPages": 1,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/household/{householdId}/resident/{residentId}": {
-      "parameters": [
-        {
-          "name": "householdId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        {
-          "name": "residentId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "post": {
-        "tags": [
-          "Housemate"
-        ],
-        "summary": "Create a new housemate",
-        "operationId": "createHousemate",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Housemate"
-              },
-              "example": {
-                "roles": [
-                  "manager",
-                  "owner"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Housemate successfully created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Housemate"
-                },
-                "example": {
-                  "householdId": 1001,
-                  "residentId": 2001,
-                  "roles": [
-                    "manager",
-                    "owner"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Household or resident not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "householdNotFound": {
-                    "value": {
-                      "code": "householdDoesNotExist",
-                      "message": "Household with id 1001 does not exist"
-                    }
-                  },
-                  "residentNotFound": {
-                    "value": {
-                      "code": "residentDoesNotExist",
-                      "message": "Resident with id 2001 does not exist"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Housemate"
-        ],
-        "summary": "Get housemate",
-        "operationId": "getHousemate",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Housemate"
-                },
-                "example": {
-                  "householdId": 1001,
-                  "residentId": 2001,
-                  "roles": [
-                    "manager",
-                    "owner"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Housemate not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "housemateDoesNotExist",
-                  "message": "Housemate with household id 1001 and resident id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Housemate"
-        ],
-        "summary": "Update housemate",
-        "operationId": "updateHousemate",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Housemate"
-              },
-              "example": {
-                "roles": [
-                  "manager"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Household updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Housemate"
-                },
-                "example": {
-                  "householdId": 1001,
-                  "residentId": 2001,
-                  "roles": [
-                    "manager"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Housemate not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "housemateDoesNotExist",
-                  "message": "Housemate with household id 1001 and resident id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Housemate"
-        ],
-        "summary": "Remove resident from household",
-        "operationId": "removeResidentFromHousehold",
-        "responses": {
-          "204": {
-            "description": "Deleted successfully"
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Housemate not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "housemateDoesNotExist",
-                  "message": "Housemate with household id 1001 and resident id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/household/{householdId}/resident/{residentId}/tasks": {
-      "parameters": [
-        {
-          "name": "householdId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        {
-          "name": "residentId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Housemate"
-        ],
-        "summary": "Get list of housemate tasks",
-        "operationId": "getHousemateTaskList",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Task"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 4001,
-                      "name": "Vynést odpadky",
-                      "description": "Vynést tříděný odpad",
-                      "status": "todo",
-                      "householdId": 1001,
-                      "assigneeId": 2001,
-                      "managerId": 2002,
-                      "dueDate": "2026-11-10",
-                      "cookies": 2
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 1,
-                    "pageSize": 10,
-                    "totalPages": 1,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Housemate not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "housemateDoesNotExist",
-                  "message": "Housemate with household id 1001 and resident id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/household/{householdId}/resident/{residentId}/history": {
-      "parameters": [
-        {
-          "name": "householdId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        {
-          "name": "residentId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Housemate"
-        ],
-        "summary": "Get housemate history records",
-        "operationId": "getHousemateHistory",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 10
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemList": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/History"
-                      }
-                    },
-                    "pageInfo": {
-                      "$ref": "#/components/schemas/PageInfo"
-                    }
-                  }
-                },
-                "example": {
-                  "itemList": [
-                    {
-                      "id": 5001,
-                      "entity": "task",
-                      "entityId": 4001,
-                      "residentId": 2001,
-                      "householdId": 1001,
-                      "operation": "create",
-                      "action": "Created task Vynést odpadky",
-                      "createdTimestamp": "2026-11-10T12:00:00Z"
-                    }
-                  ],
-                  "pageInfo": {
-                    "totalItems": 1,
-                    "pageSize": 10,
-                    "totalPages": 1,
-                    "currentPage": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Housemate not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "housemateDoesNotExist",
-                  "message": "Housemate with household id 1001 and resident id 2001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/invitation": {
-      "post": {
-        "tags": [
-          "Invitation"
-        ],
-        "summary": "Create a new invitation",
-        "operationId": "createInvitation",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Invitation"
-              },
-              "example": {
-                "householdId": 1001,
-                "residentId": 2001,
-                "expirationDate": "2026-11-17T23:59:59Z"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Invitation created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Invitation"
-                },
-                "example": {
-                  "id": 3001,
-                  "householdId": 1001,
-                  "residentId": 2001,
-                  "expirationDate": "2026-11-17T23:59:59Z"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Household or resident not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "householdNotFound": {
-                    "value": {
-                      "code": "householdDoesNotExist",
-                      "message": "Household with id 1001 does not exist"
-                    }
-                  },
-                  "residentNotFound": {
-                    "value": {
-                      "code": "residentDoesNotExist",
-                      "message": "Resident with id 2001 does not exist"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/invitation/{invitationId}": {
-      "parameters": [
-        {
-          "name": "invitationId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Invitation"
-        ],
-        "summary": "Get invitation details",
-        "operationId": "getInvitationById",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Invitation"
-                },
-                "example": {
-                  "id": 3001,
-                  "householdId": 1001,
-                  "residentId": 2001,
-                  "expirationDate": "2026-11-17T23:59:59Z"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Invitation not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "invitationDoesNotExist",
-                  "message": "Invitation with id 3001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Invitation"
-        ],
-        "summary": "Update invitation",
-        "operationId": "updateInvitation",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Invitation"
-              },
-              "example": {
-                "householdId": 1001,
-                "residentId": 2001,
-                "expirationDate": "2026-11-24T23:59:59Z"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Invitation updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Invitation"
-                },
-                "example": {
-                  "id": 3001,
-                  "householdId": 1001,
-                  "residentId": 2001,
-                  "expirationDate": "2026-11-24T23:59:59Z"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Invitation not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "invitationDoesNotExist",
-                  "message": "Invitation with id 3001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Invitation"
-        ],
-        "summary": "Delete invitation",
-        "operationId": "deleteInvitation",
-        "responses": {
-          "204": {
-            "description": "Invitation deleted"
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Invitation not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "invitationDoesNotExist",
-                  "message": "Invitation with id 3001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/task": {
-      "post": {
-        "tags": [
-          "Task"
-        ],
-        "summary": "Create a task in a household",
-        "operationId": "createTask",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Task"
-              },
-              "example": {
-                "name": "Vynést odpadky",
-                "description": "Vynést tříděný odpad",
-                "status": "todo",
-                "householdId": 1001,
-                "assigneeId": 2001,
-                "managerId": 2001,
-                "dueDate": "2026-11-10",
-                "cookies": 2
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Task created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Task"
-                },
-                "example": {
-                  "id": 4001,
-                  "name": "Vynést odpadky",
-                  "description": "Vynést tříděný odpad",
-                  "status": "todo",
-                  "householdId": 1001,
-                  "assigneeId": 2001,
-                  "managerId": 2001,
-                  "dueDate": "2026-11-10",
-                  "cookies": 2
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request is not valid or the manager does not have the required role.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorValidation"
-                },
-                "examples": {
-                  "requestIsNotValid": {
-                    "value": {
-                      "code": "requestIsNotValid",
-                      "message": "Request is not valid",
-                      "validationError": "must not have additional properties"
-                    }
-                  },
-                  "managerWithoutRole": {
-                    "value": {
-                      "code": "managerWithoutRole",
-                      "message": "Resident with managerId 2001 does not have required manager role"
-                    }
-                  }
+                  "$ref": "#/components/schemas/AuditPage"
                 }
               }
             }
@@ -2459,548 +2441,6 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Household or resident not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "householdNotFound": {
-                    "value": {
-                      "code": "householdDoesNotExist",
-                      "message": "Household with id 1001 does not exist"
-                    }
-                  },
-                  "managerDoesNotExist": {
-                    "value": {
-                      "code": "managerDoesNotExists",
-                      "message": "Resident with managerId 2001 does not exist"
-                    }
-                  },
-                  "assigneeDoesNotExist": {
-                    "value": {
-                      "code": "assigneeDoesNotEists",
-                      "message": "Resident with assigneeId 2002 does not exist"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/task/{taskId}": {
-      "parameters": [
-        {
-          "name": "taskId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "Task"
-        ],
-        "summary": "Get task details",
-        "operationId": "getTaskById",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Task"
-                },
-                "example": {
-                  "id": 4001,
-                  "name": "Vynést odpadky",
-                  "description": "Vynést tříděný odpad",
-                  "status": "todo",
-                  "householdId": 1001,
-                  "assigneeId": 2001,
-                  "managerId": 2001,
-                  "dueDate": "2026-11-10",
-                  "cookies": 2
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Task not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "taskDoesNotExist",
-                  "message": "Task with id 4001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Task"
-        ],
-        "summary": "Update task",
-        "operationId": "updateTask",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Task"
-              },
-              "example": {
-                "name": "Vynést odpadky",
-                "description": "Vynést tříděný odpad",
-                "status": "done",
-                "assigneeId": 2001,
-                "managerId": 2001,
-                "dueDate": "2026-11-10",
-                "cookies": 2
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Task updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Task"
-                },
-                "example": {
-                  "id": 4001,
-                  "name": "Vynést odpadky",
-                  "description": "Vynést tříděný odpad",
-                  "status": "done",
-                  "householdId": 1001,
-                  "assigneeId": 2001,
-                  "managerId": 2001,
-                  "dueDate": "2026-11-10",
-                  "cookies": 2
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request is not valid or the manager does not have the required role.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorValidation"
-                },
-                "examples": {
-                  "requestIsNotValid": {
-                    "value": {
-                      "code": "requestIsNotValid",
-                      "message": "Request is not valid",
-                      "validationError": "must not have additional properties"
-                    }
-                  },
-                  "managerWithoutRole": {
-                    "value": {
-                      "code": "managerWithoutRole",
-                      "message": "Resident with managerId 2001 does not have required manager role"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Task not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "taskDoesNotExist": {
-                    "value": {
-                      "code": "taskDoesNotExist",
-                      "message": "Task with id 4001 does not exist"
-                    }
-                  },
-                  "managerDoesNotExist": {
-                    "value": {
-                      "code": "managerDoesNotExist",
-                      "message": "Resident with managerId 2001 does not exist"
-                    }
-                  },
-                  "assigneeDoesNotExist": {
-                    "value": {
-                      "code": "assigneeDoesNotExist",
-                      "message": "Resident with assigneeId 2002 does not exist"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Task"
-        ],
-        "summary": "Delete task",
-        "operationId": "deleteTask",
-        "responses": {
-          "204": {
-            "description": "Task deleted"
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Task not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "taskDoesNotExist",
-                  "message": "Task with id 4001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/history": {
-      "post": {
-        "tags": [
-          "History"
-        ],
-        "summary": "Create a history record",
-        "operationId": "createHistory",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/History"
-              },
-              "example": {
-                "entity": "task",
-                "entityId": 4001,
-                "residentId": 2001,
-                "householdId": 1001,
-                "operation": "create",
-                "action": "Created task Vynést odpadky"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "History record created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/History"
-                },
-                "example": {
-                  "id": 5001,
-                  "entity": "task",
-                  "entityId": 4001,
-                  "residentId": 2001,
-                  "householdId": 1001,
-                  "operation": "create",
-                  "action": "Created task Vynést odpadky",
-                  "createdTimestamp": "2026-11-10T12:00:00Z"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Entity, resident, or household not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "entityNotFound": {
-                    "value": {
-                      "code": "entityDoesNotExist",
-                      "message": "Entity with id 4001 does not exist"
-                    }
-                  },
-                  "residentNotFound": {
-                    "value": {
-                      "code": "residentDoesNotExist",
-                      "message": "Resident with id 2001 does not exist"
-                    }
-                  },
-                  "householdNotFound": {
-                    "value": {
-                      "code": "householdDoesNotExist",
-                      "message": "Household with id 1001 does not exist"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/history/{historyId}": {
-      "parameters": [
-        {
-          "name": "historyId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "History"
-        ],
-        "summary": "Get history record",
-        "operationId": "getHistoryById",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/History"
-                },
-                "example": {
-                  "id": 5001,
-                  "entity": "task",
-                  "entityId": 4001,
-                  "residentId": 2001,
-                  "householdId": 1001,
-                  "operation": "create",
-                  "action": "Created task Vynést odpadky",
-                  "createdTimestamp": "2026-11-10T12:00:00Z"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "History record not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "historyDoesNotExist",
-                  "message": "History record with id 5001 does not exist"
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "History"
-        ],
-        "summary": "Update history record",
-        "operationId": "updateHistory",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/History"
-              },
-              "example": {
-                "entity": "task",
-                "entityId": 4001,
-                "residentId": 2001,
-                "householdId": 1001,
-                "operation": "update",
-                "action": "Updated task Vynést odpadky"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "History record updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/History"
-                },
-                "example": {
-                  "id": 5001,
-                  "entity": "task",
-                  "entityId": 4001,
-                  "residentId": 2001,
-                  "householdId": 1001,
-                  "operation": "update",
-                  "action": "Updated task Vynést odpadky",
-                  "createdTimestamp": "2026-11-10T12:00:00Z"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "History record, entity, resident, or household not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "historyRecordNotFound": {
-                    "value": {
-                      "code": "historyDoesNotExist",
-                      "message": "History record with id 5001 does not exist"
-                    }
-                  },
-                  "entityNotFound": {
-                    "value": {
-                      "code": "entityDoesNotExist",
-                      "message": "Entity with id 4001 does not exist"
-                    }
-                  },
-                  "residentNotFound": {
-                    "value": {
-                      "code": "residentDoesNotExist",
-                      "message": "Resident with id 2001 does not exist"
-                    }
-                  },
-                  "householdNotFound": {
-                    "value": {
-                      "code": "householdDoesNotExist",
-                      "message": "Household with id 1001 does not exist"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "History"
-        ],
-        "summary": "Delete history record",
-        "operationId": "deleteHistory",
-        "responses": {
-          "204": {
-            "description": "History record deleted"
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "History record not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "code": "historyDoesNotExist",
-                  "message": "History record with id 5001 does not exist"
-                }
-              }
-            }
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -3020,387 +2460,741 @@
     },
     "responses": {
       "ValidationError": {
-        "description": "The request is not valid. The request body or parameters do not conform to the expected schema.",
+        "description": "The request is not valid.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorValidation"
             },
             "example": {
-              "code": "requestIsNotValid",
-              "message": "Request is not valid",
-              "validationError": "must not have additional properties"
+              "ok": false,
+              "code": "invalid",
+              "error": "Please enter a household name (max 20 characters)",
+              "fields": {
+                "name": "Please enter a household name (max 20 characters)"
+              }
             }
           }
         }
       },
-      "ServerError": {
-        "description": "An unexpected error occurred on the server while processing your request.",
+      "Unauthorized": {
+        "description": "The Clerk session token is missing, invalid or expired.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
             },
             "example": {
-              "code": "internalServerError",
-              "message": "An unexpected error occurred on the server while processing your request."
-            }
-          }
-        }
-      },
-      "Unauthorized": {
-        "description": "Authentication is required. The Clerk session token is missing, invalid, or expired.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "examples": {
-              "missingToken": {
-                "value": {
-                  "code": "unauthorized",
-                  "message": "A valid Clerk session token is required."
-                }
-              },
-              "invalidOrExpiredToken": {
-                "value": {
-                  "code": "unauthorized",
-                  "message": "The Clerk session token is invalid or expired."
-                }
-              }
+              "ok": false,
+              "code": "unauthorized",
+              "error": "Authentication required"
             }
           }
         }
       },
       "Forbidden": {
-        "description": "The authenticated user does not have permission to perform this operation.",
+        "description": "The resident is not allowed to do this.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
             },
-            "examples": {
-              "insufficientPermissions": {
-                "value": {
-                  "code": "forbidden",
-                  "message": "You do not have permission to perform this operation."
+            "example": {
+              "ok": false,
+              "code": "not-owner",
+              "error": "Only the owner can delete this household"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Not found, or the resident is not a housemate of the household.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "ok": false,
+              "code": "not-found",
+              "error": "Household not found."
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflict with the current state.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "ok": false,
+              "code": "owner-cannot-leave",
+              "error": "The owner cannot leave the household. Hand over the owner role or delete the household first"
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Unexpected server error.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ok": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "error": {
+                  "type": "string"
+                },
+                "details": {
+                  "type": "string"
                 }
               }
+            },
+            "example": {
+              "ok": false,
+              "error": "Internal server error",
+              "details": "Unknown error"
             }
           }
         }
       }
     },
     "schemas": {
-      "AuthEvent": {
+      "Ok": {
         "type": "object",
+        "required": [
+          "ok"
+        ],
         "properties": {
           "ok": {
-            "type": "boolean"
-          },
-          "event": {
-            "type": "string",
-            "enum": [
-              "sign-in",
-              "sign-out"
-            ]
-          },
-          "userId": {
-            "type": "string"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "recorded": {
             "type": "boolean",
-            "description": "false when this event of the session was already logged"
-          },
-          "persisted": {
-            "type": "boolean",
-            "description": "false when the database write failed (the event is still in the server log)"
-          }
-        }
-      },
-      "Household": {
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64",
-            "readOnly": true
-          },
-          "name": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 20
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "Resident": {
-        "type": "object",
-        "required": [
-          "authUserId",
-          "name",
-          "email"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64",
-            "readOnly": true
-          },
-          "authUserId": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 50
-          },
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "manager",
-                "owner"
-              ]
-            }
-          }
-        }
-      },
-      "Housemate": {
-        "type": "object",
-        "required": [
-          "roles"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64",
-            "readOnly": true
-          },
-          "householdId": {
-            "type": "integer",
-            "format": "int64",
-            "readOnly": true
-          },
-          "residentId": {
-            "type": "integer",
-            "format": "int64",
-            "readOnly": true
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "manager",
-                "owner"
-              ]
-            }
-          }
-        }
-      },
-      "Invitation": {
-        "type": "object",
-        "required": [
-          "householdId",
-          "residentId"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64",
-            "readOnly": true
-          },
-          "householdId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "residentId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "expirationDate": {
-            "type": "string",
-            "format": "date"
-          }
-        }
-      },
-      "Task": {
-        "type": "object",
-        "required": [
-          "name",
-          "status",
-          "householdId",
-          "managerId"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64",
-            "readOnly": true
-          },
-          "name": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 100
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 2000
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "todo",
-              "done"
-            ]
-          },
-          "householdId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "assigneeId": {
-            "type": ["integer", "null"],
-            "format": "int64"
-          },
-          "managerId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "dueDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "cookies": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
-          }
-        }
-      },
-      "History": {
-        "type": "object",
-        "required": [
-          "entity",
-          "entityId",
-          "residentId",
-          "operation",
-          "action"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64",
-            "readOnly": true
-          },
-          "entity": {
-            "type": "string",
-            "enum": [
-              "household",
-              "resident",
-              "housemate",
-              "invitation",
-              "task"
-            ]
-          },
-          "entityId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "residentId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "householdId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "operation": {
-            "type": "string",
-            "enum": [
-              "create",
-              "update",
-              "delete"
-            ]
-          },
-          "action": {
-            "type": "string"
-          },
-          "createdTimestamp": {
-            "type": "string",
-            "format": "date-time",
-            "readOnly": true
-          }
-        }
-      },
-      "PageInfo": {
-        "type": "object",
-        "properties": {
-          "totalItems": {
-            "type": "integer"
-          },
-          "pageSize": {
-            "type": "integer"
-          },
-          "totalPages": {
-            "type": "integer"
-          },
-          "currentPage": {
-            "type": "integer"
+            "const": true
           }
         }
       },
       "Error": {
         "type": "object",
         "required": [
-          "code",
-          "message"
+          "ok",
+          "error"
         ],
         "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": false
+          },
           "code": {
             "type": "string",
-            "readOnly": true
+            "description": "Machine-readable code, e.g. invalid, unauthorized, not-owner, not-found, name-mismatch, owner-cannot-leave, already-housemate, invitation-invalid."
           },
-          "message": {
+          "error": {
             "type": "string",
-            "readOnly": true
+            "description": "Message for the user."
           }
         }
       },
       "ErrorValidation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Message per invalid field."
+              }
+            }
+          }
+        ]
+      },
+      "Resident": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "name": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Name from Google (BR-RES-04)."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "readOnly": true
+          },
+          "nickname": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Planned (HK-280)."
+          }
+        }
+      },
+      "HouseholdSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "HouseholdInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "description": "Trimmed; not unique (BR-HH-11)."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255,
+            "description": "Trimmed; empty is stored as null (BR-HH-12)."
+          }
+        }
+      },
+      "Household": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "Empty string when not set."
+          }
+        }
+      },
+      "Member": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "roles",
+          "cookies"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Resident ID."
+          },
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "manager",
+                "housemate"
+              ]
+            }
+          },
+          "cookies": {
+            "type": "integer"
+          }
+        }
+      },
+      "MemberSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "manager",
+                "housemate"
+              ]
+            }
+          }
+        }
+      },
+      "HouseholdDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Household"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "meId": {
+                "type": "string"
+              },
+              "members": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Membership": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "manager",
+                "housemate"
+              ]
+            }
+          },
+          "cookies": {
+            "type": "integer"
+          }
+        }
+      },
+      "MemberProfile": {
+        "type": "object",
+        "properties": {
+          "meId": {
+            "type": "string"
+          },
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "viewerIsOwner": {
+            "type": "boolean"
+          },
+          "currentTasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          },
+          "completed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "assignedNow": {
+                "type": "integer"
+              },
+              "done": {
+                "type": "integer"
+              },
+              "doneThisWeek": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "DeletionPlan": {
+        "type": "object",
+        "required": [
+          "blocking",
+          "deleted",
+          "left"
+        ],
+        "properties": {
+          "blocking": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HouseholdSummary"
+            },
+            "description": "Owned households with other housemates; they block the deletion (BR-RES-09)."
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HouseholdSummary"
+            },
+            "description": "Households deleted with the account (BR-RES-10)."
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HouseholdSummary"
+            },
+            "description": "Households the resident leaves (BR-RES-11)."
+          }
+        }
+      },
+      "Invitation": {
         "type": "object",
         "required": [
           "code",
-          "message"
+          "expiresAt"
         ],
         "properties": {
           "code": {
-            "type": "string",
-            "readOnly": true
+            "type": "string"
           },
-          "message": {
+          "expiresAt": {
             "type": "string",
-            "readOnly": true
+            "format": "date-time"
+          }
+        }
+      },
+      "InvitationPreview": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
           },
-          "validationError": {
+          "householdId": {
+            "type": "string"
+          },
+          "householdName": {
+            "type": "string"
+          },
+          "invitedBy": {
+            "type": "string"
+          },
+          "memberCount": {
+            "type": "integer"
+          },
+          "expiresAt": {
             "type": "string",
-            "readOnly": true
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskInput": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "due": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cannot be in the past (BR-TASK-31)."
+          },
+          "cookies": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 1
+          },
+          "assigneeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only when creating."
+          }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "assigneeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigneeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Manager who created the task; gives no rights."
+          },
+          "managerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cookies": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "assigned",
+              "done"
+            ],
+            "description": "available = TO DO without assignee, assigned = TO DO with assignee, done = DONE."
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "markedById": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "markedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creditedCookies": {
+            "type": "integer"
+          }
+        }
+      },
+      "CompletedTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigneeName": {
+            "type": "string"
+          },
+          "markedById": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "markedByName": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cookies": {
+            "type": "integer",
+            "description": "Credited cookies."
+          },
+          "householdId": {
+            "type": "string"
+          },
+          "householdName": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "component": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "backend, web-app or unknown"
+          },
+          "details": {
+            "type": [
+              "object",
+              "array",
+              "null"
+            ]
+          },
+          "ipAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userAgent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 20
+          },
+          "total": {
+            "type": "integer"
+          },
+          "totalPages": {
+            "type": "integer"
+          },
+          "hasNextPage": {
+            "type": "boolean"
+          },
+          "hasPreviousPage": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CookieTotal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cookies": {
+            "type": "integer"
           }
         }
       }
