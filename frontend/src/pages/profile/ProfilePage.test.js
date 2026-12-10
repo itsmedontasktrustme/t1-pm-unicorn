@@ -49,3 +49,45 @@ test("shows Google identity, total cookies (US10) and every household with roles
   expect(screen.getByText("Household home")).toBeInTheDocument();
   expect(window.localStorage.getItem("homekeeper.currentHouseholdId")).toBe("hh-gryffindor");
 });
+
+function renderProfile() {
+  render(
+    <MemoryRouter initialEntries={["/profile"]}>
+      <CurrentHouseholdProvider>
+        <Routes>
+          <Route path="/profile" element={<ProfilePage />} />
+        </Routes>
+      </CurrentHouseholdProvider>
+    </MemoryRouter>
+  );
+}
+
+test("HK-280: the nickname defaults to the first name and can be edited (BR-RES-05)", async () => {
+  renderProfile();
+  await settle();
+
+  expect(screen.getByText("Harry")).toBeInTheDocument();
+  expect(screen.getByText("Housemates see only this name")).toBeInTheDocument();
+  expect(screen.getByText(/Only you see them/)).toBeInTheDocument();
+
+  userEvent.click(screen.getByRole("button", { name: "Edit nickname" }));
+  const field = screen.getByLabelText(/Nickname/);
+  userEvent.clear(field);
+  userEvent.type(field, "x".repeat(21));
+  userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await settle();
+  expect(screen.getByText("Please enter a nickname (max 20 characters)")).toBeInTheDocument();
+
+  userEvent.clear(field);
+  userEvent.type(field, "  The Chosen One ");
+  userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await settle();
+  expect(screen.getByText("The Chosen One")).toBeInTheDocument();
+  expect(screen.queryByLabelText(/Nickname/)).not.toBeInTheDocument();
+
+  const stored = JSON.parse(window.localStorage.getItem("homekeeper.placeholder.households.v8"));
+  {
+    const names = stored.households.flatMap((household) => household.members.filter((m) => m.id === "dev-demo-resident").map((m) => m.name));
+    expect(new Set(names)).toEqual(new Set(["The Chosen One"]));
+  }
+});

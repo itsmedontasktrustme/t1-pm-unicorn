@@ -43,7 +43,7 @@ function LeaveSheet({ open, household, assignedCount, onClose, onLeft }) {
         <li>Your roles in this household end.</li>
         <li>
           {assignedCount > 0
-            ? `${plural(assignedCount, "task")} assigned to you now ${assignedCount === 1 ? "goes" : "go"} back to TO DO without an assignee.`
+            ? `${plural(assignedCount, "task")} assigned to you now ${assignedCount === 1 ? "becomes" : "become"} Available again.`
             : "You have no tasks to do here right now."}
         </li>
         <li>Your completed tasks and cookies stay in the household’s history.</li>

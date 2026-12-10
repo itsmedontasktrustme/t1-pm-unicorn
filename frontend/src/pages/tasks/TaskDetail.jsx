@@ -86,7 +86,7 @@ function AssignSheet({ open, task, members, meId, busy, onCancel, onAssign }) {
           disabled={busy || !chosen || chosen.id === task.assigneeId}
           onClick={() => onAssign(chosen)}
         >
-          {chosen && chosen.id !== task.assigneeId ? `Assign to ${chosen.id === meId ? "me" : chosen.name.split(" ")[0]}` : "Assign"}
+          {chosen && chosen.id !== task.assigneeId ? `Assign to ${chosen.id === meId ? "me" : chosen.name}` : "Assign"}
         </button>
       </div>
     </Sheet>

@@ -110,7 +110,7 @@ function DeleteAccountSheet({ open, onClose }) {
             </>
           )}
           <ul className="hk-consequences">
-            {preview.left.length > 0 && <li>Tasks assigned to you there go back to TO DO without an assignee.</li>}
+            {preview.left.length > 0 && <li>Tasks assigned to you there become Available again.</li>}
             {preview.left.length > 0 && <li>Your completed tasks and cookies stay in their history under your nickname.</li>}
             <li>Your name and e-mail are deleted.</li>
             <li>Signing in with Google again creates a new, empty account.</li>

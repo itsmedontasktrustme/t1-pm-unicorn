@@ -689,6 +689,59 @@ function deletionPreview(data, residentId) {
   };
 }
 
+export const NICKNAME_MAX = 20;
+export const NICKNAME_MESSAGE = "Please enter a nickname (max 20 characters)";
+
+/** BR-RES-05 default: the first word of the Google name, at most 20 characters. */
+export function defaultNickname(name) {
+  const first = String(name || "").trim().split(/\s+/)[0];
+  return Array.from(first || "Resident").slice(0, NICKNAME_MAX).join("");
+}
+
+/** HK-280 / HK-129: the signed-in resident — name and e-mail from Google, and the nickname. */
+export async function getMyProfile(user) {
+  if (!USE_PLACEHOLDER_API) {
+    return (await request(user, "GET", "/me")).resident;
+  }
+  const { id, name } = residentOf(user);
+  const data = load();
+  return delay({
+    id,
+    name,
+    email: user?.primaryEmailAddress?.emailAddress || null,
+    nickname: data.nicknames?.[id] || defaultNickname(name)
+  });
+}
+
+/** BR-RES-05: the resident changes their nickname (1–20 characters after trimming, not unique). */
+export async function updateNickname(user, nickname) {
+  if (!USE_PLACEHOLDER_API) {
+    return (await request(user, "PATCH", "/me", { nickname })).resident;
+  }
+  const value = typeof nickname === "string" ? nickname.trim() : "";
+  if (Array.from(value).length < 1 || Array.from(value).length > NICKNAME_MAX) {
+    throw new ApiError("invalid", NICKNAME_MESSAGE, 400, { nickname: NICKNAME_MESSAGE });
+  }
+  const { id } = residentOf(user);
+  const data = load();
+  data.nicknames = { ...(data.nicknames || {}), [id]: value };
+  // Others see the nickname everywhere (BR-RES-06).
+  data.households.forEach((household) => {
+    household.members.forEach((member) => {
+      if (member.id === id) {
+        member.name = value;
+      }
+    });
+    (household.tasks || []).forEach((task) => {
+      if (task.assigneeId === id) {
+        task.assigneeName = value;
+      }
+    });
+  });
+  save(data);
+  return getMyProfile(user);
+}
+
 /** BR-RES-08…11: what deleting the account would do; `blocking` non-empty = not possible yet (BR-RES-09). */
 export async function getAccountDeletionPreview(user) {
   if (!USE_PLACEHOLDER_API) {

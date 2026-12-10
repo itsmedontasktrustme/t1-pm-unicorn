@@ -40,7 +40,7 @@ describe("Tasks (Business Rules section 2, HK-275)", () => {
 
     it("can assign right away to a housemate, also to themselves", async () => {
       const res = await create(owner, { title: "Feed the chickens", assigneeId: ginny.id, cookies: 3 });
-      expect(res.body.task).to.include({ status: "assigned", assigneeId: ginny.id, assigneeName: "Ginny Weasley", cookies: 3 });
+      expect(res.body.task).to.include({ status: "assigned", assigneeId: ginny.id, assigneeName: "Ginny", cookies: 3 });
     });
 
     it("texts per field", async () => {
@@ -248,7 +248,7 @@ describe("Tasks (Business Rules section 2, HK-275)", () => {
     await create(owner, { title: "One" });
     const res = await ginny.get(base);
     expect(res.body.tasks.map((task) => task.title)).to.deep.equal(["One"]);
-    expect(res.body.me).to.deep.equal({ id: ginny.id, name: "Ginny Weasley" });
+    expect(res.body.me).to.deep.equal({ id: ginny.id, name: "Ginny" });
     expect(res.body.isManager).to.equal(false);
     expect(res.body.members).to.have.length(3);
   });
@@ -275,7 +275,7 @@ describe("Tasks (Business Rules section 2, HK-275)", () => {
       const res = await act(ginny, task, "unassign");
       expect(res).to.have.status(403);
       expect(res.body).to.include({ code: "not-manager", error: "Only a manager can remove the assignee" });
-      expect(await act(stranger, task, "unassign")).to.have.status(403);
+      expect(await act(stranger, task, "unassign")).to.have.status(404);
     });
 
     it("a DONE task must be returned before the assignee can be removed", async () => {

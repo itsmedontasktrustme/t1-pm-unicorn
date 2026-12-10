@@ -12,8 +12,8 @@
  *
  * Deleting the account (BR-RES-08 … 12): not possible while the resident owns a household with other
  * housemates (BR-RES-09). Households where they are the only housemate are deleted, the others are left.
- * The resident row stays for the history with the first name as the nickname (BR-RES-05 default); the
- * full name, e-mail and the Clerk user id go, so signing in again creates a new, empty account.
+ * The resident row stays for the history with its nickname (HK-280); the full name, e-mail and the
+ * Clerk user id go, so signing in again creates a new, empty account.
  *
  * Every change is one transaction together with its audit records (BR-AUD-01 / 05).
  */
@@ -21,6 +21,7 @@ const database = require("../database");
 const { audit, quoted } = require("./audit");
 const { badRequest, conflict, forbidden, notFound } = require("./errors");
 const { requireMembership, rolesOf, MESSAGES: HOUSEHOLD_MESSAGES } = require("./households");
+const { nicknameOf } = require("./nickname");
 
 const MESSAGES = {
   ownerCannotLeave: "The owner cannot leave the household. Hand over the owner role or delete the household first",
@@ -198,12 +199,6 @@ async function accountDeletionPreview(residentId) {
   return deletionPlan(database, residentId);
 }
 
-/** First name as the nickname that stays in the history (BR-RES-05 default). */
-function nicknameOf(name) {
-  const first = String(name || "").trim().split(/\s+/)[0];
-  return (first || "Resident").slice(0, 20);
-}
-
 /** BR-RES-08 … 12: deletes the account. */
 async function deleteAccount(residentId) {
   await database.transaction(async (trx) => {
@@ -221,9 +216,10 @@ async function deleteAccount(residentId) {
         await dropHousemate(trx, { householdId: Number(household.id), housemate: me, actorId: residentId, action: "Left the household (account deleted)" });
       }
     }
+    // BR-RES-12 / HK-280: the nickname stays; the name, e-mail and Clerk id go.
     await trx("resident")
       .where({ id: residentId })
-      .update({ name: nicknameOf(resident.name), email: null, auth_user_id: null });
+      .update({ name: null, email: null, auth_user_id: null, nickname: resident.nickname || nicknameOf(resident.name) });
     await audit(trx, {
       entity: "resident",
       entityId: residentId,
@@ -240,6 +236,5 @@ module.exports = {
   removeHousemate,
   deleteHousehold,
   accountDeletionPreview,
-  deleteAccount,
-  nicknameOf
+  deleteAccount
 };

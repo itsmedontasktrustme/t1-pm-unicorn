@@ -25,8 +25,9 @@ function completedQuery() {
       "tc.credited_cookies",
       "hh.id as household_id",
       "hh.name as household_name",
-      "a.name as assignee_name",
-      "c.name as completed_by_name"
+      // Other residents see only the nickname (BR-RES-06, BR-HIST-03).
+      "a.nickname as assignee_name",
+      "c.nickname as completed_by_name"
     );
 }
 
@@ -57,7 +58,7 @@ async function householdHistory(householdId, residentId) {
   // BR-HH-55: residents who left still count with the cookies they got here, under their nickname.
   const memberIds = new Set(members.map((member) => member.id));
   const formerIds = Object.keys(cookies).filter((key) => !memberIds.has(key) && cookies[key] > 0);
-  const former = formerIds.length ? await database("resident").whereIn("id", formerIds).select("id", "name") : [];
+  const former = formerIds.length ? await database("resident").whereIn("id", formerIds).select("id", "nickname as name") : [];
   return {
     meId: String(residentId),
     householdName: household.name,
