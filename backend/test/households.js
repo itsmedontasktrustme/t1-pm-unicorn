@@ -109,6 +109,142 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
   });
 });
 
+describe("HK-105 owner edits the household (BR-HH-15)", () => {
+  requireDatabase();
+
+  let owner;
+  let manager;
+  let housemate;
+  let stranger;
+  let household;
+  let audited;
+  let fetchBefore;
+
+  const path = () => `/api/households/${household.id}`;
+  const stored = () => database("household").where({ id: household.id }).first();
+
+  before(async () => {
+    owner = await signIn("Arthur Weasley");
+    manager = await signIn("Percy Weasley");
+    housemate = await signIn("Fred Weasley");
+    stranger = await signIn("Lucius Malfoy");
+  });
+
+  beforeEach(async () => {
+    household = (await owner.post("/api/households", { name: "The Burrow", description: "Ottery St Catchpole" })).body.household;
+    await addMember(household.id, manager, { roles: ["manager"] });
+    await addMember(household.id, housemate);
+
+    // Records what the backend sends to the audit service (the stub from support/setup.js answers).
+    audited = [];
+    fetchBefore = global.fetch;
+    global.fetch = async (input, options = {}) => {
+      const record = String(input).startsWith("http://audit.test/api/audit") && options.method === "POST"
+        ? JSON.parse(options.body)
+        : null;
+      // Domain records only: every request without one is also logged as component "http".
+      if (record && record.component !== "http") {
+        audited.push(record);
+      }
+      return fetchBefore(input, options);
+    };
+  });
+
+  afterEach(() => {
+    global.fetch = fetchBefore;
+  });
+
+  it("the owner changes the name and description; the edit is audited", async () => {
+    const res = await owner.patch(path(), { name: "  Shell Cottage ", description: " By the sea " });
+    expect(res).to.have.status(200);
+    expect(res.body.household).to.deep.equal({ id: household.id, name: "Shell Cottage", description: "By the sea" });
+    expect(await stored()).to.include({ name: "Shell Cottage", description: "By the sea" });
+
+    const seen = await housemate.get(path());
+    expect(seen.body.household).to.include({ name: "Shell Cottage", description: "By the sea" });
+
+    expect(audited).to.have.length(1);
+    expect(audited[0]).to.deep.include({
+      component: "household",
+      action: 'Renamed household "The Burrow" to "Shell Cottage", changed the description'
+    });
+    expect(audited[0].details).to.deep.equal({
+      entityId: Number(household.id),
+      actorId: Number(owner.id),
+      householdId: Number(household.id),
+      operation: "update"
+    });
+  });
+
+  it("an empty description is stored as NULL (BR-HH-12)", async () => {
+    const res = await owner.patch(path(), { name: "The Burrow", description: "   " });
+    expect(res.body.household).to.deep.equal({ id: household.id, name: "The Burrow", description: "" });
+    expect((await stored()).description).to.equal(null);
+    expect(audited[0].action).to.equal("Removed the description");
+  });
+
+  it("uses the same validation as creating a household (BR-HH-11, 12)", async () => {
+    for (const name of ["", "   ", "x".repeat(21)]) {
+      const res = await owner.patch(path(), { name, description: "Ottery St Catchpole" });
+      expect(res).to.have.status(400);
+      expect(res.body).to.include({ code: "invalid", error: "Please enter a household name (max 20 characters)" });
+      expect(res.body.fields).to.have.property("name");
+    }
+
+    const long = await owner.patch(path(), { name: "The Burrow", description: "x".repeat(256) });
+    expect(long).to.have.status(400);
+    expect(long.body.fields).to.deep.equal({ description: "The description can have at most 255 characters" });
+
+    const edge = await owner.patch(path(), { name: "x".repeat(20), description: "y".repeat(255) });
+    expect(edge).to.have.status(200);
+
+    expect(audited).to.have.length(1);
+  });
+
+  it("the name does not have to be unique (BR-HH-11)", async () => {
+    const other = (await owner.post("/api/households", { name: "Grimmauld Place" })).body.household;
+    const res = await owner.patch(path(), { name: "Grimmauld Place", description: "" });
+    expect(res).to.have.status(200);
+    expect((await owner.get(`/api/households/${other.id}`)).body.household.name).to.equal("Grimmauld Place");
+    expect((await stored()).name).to.equal("Grimmauld Place");
+  });
+
+  it("only the owner can edit; managers and housemates get 403 and nothing changes", async () => {
+    for (const someone of [manager, housemate]) {
+      const res = await someone.patch(path(), { name: "Hijacked", description: "" });
+      expect(res).to.have.status(403);
+      expect(res.body).to.include({ ok: false, code: "not-owner", error: "Only the owner can edit this household" });
+    }
+    expect(await stored()).to.include({ name: "The Burrow", description: "Ottery St Catchpole" });
+    expect(audited).to.have.length(0);
+  });
+
+  it("someone outside the household does not learn that it exists (404)", async () => {
+    for (const target of [path(), "/api/households/999999999", "/api/households/abc"]) {
+      const res = await stranger.patch(target, { name: "Malfoy Manor", description: "" });
+      expect(res).to.have.status(404);
+      expect(res.body).to.include({ ok: false, code: "not-found" });
+    }
+    expect((await stored()).name).to.equal("The Burrow");
+  });
+
+  it("after a hand-over only the new owner can edit (BR-HH-34)", async () => {
+    const handOver = await owner.post(`${path()}/members/${manager.id}/role`, { action: "hand-over-owner" });
+    expect(handOver).to.have.status(200);
+
+    expect(await owner.patch(path(), { name: "Old owner", description: "" })).to.have.status(403);
+    const res = await manager.patch(path(), { name: "New owner", description: "" });
+    expect(res).to.have.status(200);
+    expect((await stored()).name).to.equal("New owner");
+  });
+
+  it("a deleted household cannot be edited (404)", async () => {
+    await owner.delete(path(), { name: "The Burrow" });
+    const res = await owner.patch(path(), { name: "Ghost", description: "" });
+    expect(res).to.have.status(404);
+  });
+});
+
 describe("HK-97 invalid request body", () => {
   it("answers 400 with a clear text for broken JSON", async () => {
     const chai = require("chai");

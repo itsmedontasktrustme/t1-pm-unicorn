@@ -29,6 +29,13 @@ function registerHouseholdEndpoints(app) {
     handle(async (req) => ({ household: await households.getHousehold(req.params.householdId, meId(req)) }))
   );
 
+  // HK-105 (BR-HH-15): the owner edits the name and description; body { name, description }.
+  app.patch(
+    "/api/households/:householdId",
+    requireResident,
+    handle(async (req) => ({ household: await households.updateHousehold(req.params.householdId, meId(req), req.body) }))
+  );
+
   // HK-67: the resident's profile — roles and cookies in each household.
   app.get(
     "/api/me/households",

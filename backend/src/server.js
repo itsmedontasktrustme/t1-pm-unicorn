@@ -39,8 +39,10 @@ const app = express();
 // from X-Forwarded-For set by those private-network proxies only.
 app.set("trust proxy", "loopback, linklocal, uniquelocal");
 
-app.use(auditContext);
 app.use(express.json());
+// After express.json(): the body parser finishes in a stream callback, which would lose the request
+// context of AsyncLocalStorage, so audit records of requests with a body were never sent.
+app.use(auditContext);
 app.use(morgan("common"));
 app.use((req, res, next) => {
   res.on("finish", () => {

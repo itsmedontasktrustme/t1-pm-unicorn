@@ -8,7 +8,7 @@
  */
 const database = require("../database");
 const { audit, quoted } = require("./audit");
-const { badRequest, notFound } = require("./errors");
+const { badRequest, forbidden, notFound } = require("./errors");
 const { taskQuery, toTask } = require("./taskRows");
 
 const NAME_MAX = 20;
@@ -17,7 +17,8 @@ const MESSAGES = {
   name: "Please enter a household name (max 20 characters)",
   description: "The description can have at most 255 characters",
   notFound: "Household not found.",
-  memberNotFound: "Housemate not found."
+  memberNotFound: "Housemate not found.",
+  onlyOwnerEdits: "Only the owner can edit this household"
 };
 
 function rolesOf(roleList) {
@@ -126,6 +127,58 @@ async function createHousehold(residentId, input) {
   });
 }
 
+/** Audit text of an edit: what changed, e.g. `Renamed household "A" to "B", changed the description`. */
+function describeEdit(before, after) {
+  const changes = [];
+  if (before.name !== after.name) {
+    changes.push(`renamed household ${quoted(before.name)} to ${quoted(after.name)}`);
+  }
+  if ((before.description || null) !== after.description) {
+    changes.push(after.description ? "changed the description" : "removed the description");
+  }
+  if (changes.length === 0) {
+    return `Saved household ${quoted(after.name)} without changes`;
+  }
+  const text = changes.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * HK-105 (BR-HH-15): only the owner edits the name and description, with the same limits as creating
+ * (BR-HH-11, 12: name 1–20, description 0–255 after trimming, empty description → NULL; the name does
+ * not have to be unique). Both fields are sent; the unchanged one with its current value.
+ * One transaction: the household and the owner's membership are locked, so a concurrent hand-over of the
+ * owner role or deletion of the household is seen; the edit and its audit record come from that state.
+ */
+async function updateHousehold(householdId, residentId, input) {
+  const { householdId: id } = await requireMembership(householdId, residentId);
+  return database.transaction(async (trx) => {
+    const household = await trx("household").where({ id }).forUpdate().first();
+    const me = household
+      ? await trx("housemate").where({ household_id: id, resident_id: residentId }).forUpdate().first()
+      : null;
+    if (!me) {
+      throw notFound(MESSAGES.notFound);
+    }
+    const roleRows = await trx("housemate_role").where({ housemate_id: me.id }).select("role");
+    if (!roleRows.some((row) => row.role === "owner")) {
+      throw forbidden(MESSAGES.onlyOwnerEdits, "not-owner");
+    }
+
+    const changes = validateHousehold(input || {});
+    await trx("household").where({ id }).update(changes);
+    await audit(trx, {
+      entity: "household",
+      entityId: id,
+      actorId: residentId,
+      householdId: id,
+      operation: "update",
+      action: describeEdit(household, changes)
+    });
+    return { id: String(id), name: changes.name, description: changes.description || "" };
+  });
+}
+
 /** HK-61: household with members (roles, cookies) and its tasks. */
 async function getHousehold(householdId, residentId) {
   const { householdId: id } = await requireMembership(householdId, residentId);
@@ -197,6 +250,7 @@ module.exports = {
   requireMembership,
   listMyHouseholds,
   createHousehold,
+  updateHousehold,
   getHousehold,
   listMyMemberships,
   getMemberProfile
