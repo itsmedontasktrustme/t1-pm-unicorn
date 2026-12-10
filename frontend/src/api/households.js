@@ -428,10 +428,17 @@ export async function changeRole(user, householdId, memberId, action) {
   }
 
   if (action === "grant-manager") {
+    // BR-HH-40 (HK-284): a role the housemate already has cannot be granted again.
+    if (target.roles.includes("manager")) {
+      throw new ApiError("already-has-role", "This housemate already has this role");
+    }
     target.roles = withRole(target.roles, "manager");
   } else if (action === "remove-manager") {
     if (target.roles.includes("owner")) {
       throw new ApiError("owner-must-be-manager", "The owner must always be a manager");
+    }
+    if (!target.roles.includes("manager")) {
+      throw new ApiError("does-not-have-role", "This housemate does not have this role");
     }
     // BR-HH-41: their assigned tasks stay with them.
     target.roles = withoutRole(target.roles, "manager");
