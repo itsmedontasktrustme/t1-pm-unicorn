@@ -259,4 +259,63 @@ describe("Tasks (Business Rules section 2, HK-275)", () => {
     const res = await act(ron, task, "done");
     expect(res).to.have.status(200);
   });
+  describe("unassign (BR-TASK-36, HK-281)", () => {
+    it("any manager removes the assignee; the task stays TO DO and can be picked up again", async () => {
+      const task = (await create(owner, { title: "Feed the chickens", assigneeId: ginny.id })).body.task;
+      const res = await act(ron, task, "unassign");
+      expect(res).to.have.status(200);
+      expect(res.body.task).to.include({ status: "available", assigneeId: null });
+
+      const picked = await act(ginny, task, "pick-up");
+      expect(picked.body.task).to.include({ status: "assigned", assigneeId: ginny.id });
+    });
+
+    it("a housemate who is not a manager cannot remove the assignee, not even their own", async () => {
+      const task = (await create(owner, { title: "Wash up", assigneeId: ginny.id })).body.task;
+      const res = await act(ginny, task, "unassign");
+      expect(res).to.have.status(403);
+      expect(res.body).to.include({ code: "not-manager", error: "Only a manager can remove the assignee" });
+      expect(await act(stranger, task, "unassign")).to.have.status(403);
+    });
+
+    it("a DONE task must be returned before the assignee can be removed", async () => {
+      const task = (await create(owner, { title: "Mow the lawn", assigneeId: ginny.id })).body.task;
+      await act(ginny, task, "done");
+      const res = await act(owner, task, "unassign");
+      expect(res).to.have.status(409);
+      expect(res.body).to.include({ code: "done", error: "A task with the status DONE cannot be unassigned" });
+
+      await act(owner, task, "return");
+      expect((await act(owner, task, "unassign")).body.task).to.include({ status: "available", assigneeId: null });
+    });
+
+    it("two managers at the same time: both succeed, the task ends up available once", async () => {
+      const task = (await create(owner, { title: "Polish the clock", assigneeId: ginny.id })).body.task;
+      const results = await Promise.all([act(owner, task, "unassign"), act(ron, task, "unassign")]);
+      expect(results.map((res) => res.status)).to.deep.equal([200, 200]);
+      const row = await database("task").where({ id: task.id }).first();
+      expect(row).to.include({ status: "todo", assignee_id: null });
+    });
+
+    it("unassigning and marking as done at the same time leave a valid task", async () => {
+      const task = (await create(owner, { title: "Clean the attic", assigneeId: ginny.id })).body.task;
+      const [unassigned, done] = await Promise.all([act(owner, task, "unassign"), act(ginny, task, "done")]);
+      const row = await database("task").where({ id: task.id }).first();
+      if (row.status === "done") {
+        // Done first: the task keeps its assignee and the unassign is refused.
+        expect(done).to.have.status(200);
+        expect(unassigned).to.have.status(409);
+        expect(String(row.assignee_id)).to.equal(String(ginny.id));
+      } else {
+        // Unassigned first: the task is available and cannot be marked as done.
+        expect(unassigned).to.have.status(200);
+        expect(done.status).to.be.within(400, 409);
+        expect(row.assignee_id).to.equal(null);
+      }
+    });
+
+    it("an unknown task is rejected", async () => {
+      expect(await act(owner, { id: 999999 }, "unassign")).to.have.status(404);
+    });
+  });
 });

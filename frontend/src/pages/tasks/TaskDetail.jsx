@@ -4,7 +4,7 @@ import cookieIcon from "../../assets/cookie.svg";
 import Sheet from "../../components/Sheet";
 import { FormBanner } from "../../components/forms";
 import { initials } from "../../logic/format";
-import { assignTask, deleteTask, markTaskDone, pickUpTask, returnTask } from "../../api/tasks";
+import { assignTask, deleteTask, markTaskDone, pickUpTask, returnTask, unassignTask } from "../../api/tasks";
 import { StatusChip } from "./TaskCard";
 import { announceCookiesChanged, completedText, detailDue, doneToast, isOverdue } from "./taskFormat";
 
@@ -209,11 +209,22 @@ function TaskDetail() {
     );
   }
 
+  // BR-TASK-14 / 36: a manager reassigns the task or removes the assignee (HK-281).
   const assigneeExtra =
     isManager && task.status === "assigned" ? (
-      <button type="button" className="hk-link-btn" onClick={() => setSheet("assign")}>
-        Reassign
-      </button>
+      <span className="hk-fact__extra">
+        <button type="button" className="hk-link-btn" onClick={() => setSheet("assign")}>
+          Reassign
+        </button>
+        <button
+          type="button"
+          className="hk-link-btn hk-link-btn--quiet"
+          aria-label={`Remove ${task.assigneeName} from this task`}
+          onClick={() => setSheet("unassign")}
+        >
+          Remove
+        </button>
+      </span>
     ) : null;
 
   return (
@@ -319,6 +330,16 @@ function TaskDetail() {
           }
         />
       )}
+      <ConfirmSheet
+        open={sheet === "unassign"}
+        title="Remove the assignee?"
+        text={`“${task.title}” stays TO DO without ${task.assigneeName || "an assignee"} and becomes Available. Anyone can pick it up.`}
+        cancel="Cancel"
+        confirm="Remove assignee"
+        busy={busy}
+        onCancel={() => setSheet(null)}
+        onConfirm={() => run(() => unassignTask(user, householdId, task.id), () => showToast("The task is available again"))}
+      />
       <ConfirmSheet
         open={sheet === "return"}
         title="Return this task?"

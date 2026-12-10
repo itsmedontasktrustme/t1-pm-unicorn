@@ -137,3 +137,25 @@ test("BR-TASK-22: a housemate sees someone else's task without actions", async (
   expect(panel.queryByRole("button", { name: "Mark as done" })).not.toBeInTheDocument();
   expect(panel.queryByRole("link", { name: "Edit task" })).not.toBeInTheDocument();
 });
+
+test("HK-281 / BR-TASK-36: a manager removes the assignee and the task becomes Available", async () => {
+  await renderTasks("hh-gryffindor", "/tasks/g2");
+
+  userEvent.click(screen.getByRole("button", { name: "Remove Ron W. from this task" }));
+  await settle();
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/becomes Available\. Anyone can pick it up\./)).toBeInTheDocument();
+  userEvent.click(dialog.getByRole("button", { name: "Remove assignee" }));
+  await settle();
+
+  expect(screen.getByText("The task is available again")).toBeInTheDocument();
+  const panel = within(document.querySelector(".hk-tasks__panel"));
+  expect(panel.getByText("Nobody yet")).toBeInTheDocument();
+  expect(panel.getByRole("button", { name: "Pick up task" })).toBeInTheDocument();
+});
+
+test("HK-281: a housemate who is not a manager cannot remove the assignee", async () => {
+  await renderTasks("hh-private-drive", "/tasks/t1");
+
+  expect(screen.queryByRole("button", { name: /from this task/ })).not.toBeInTheDocument();
+});
