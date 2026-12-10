@@ -119,7 +119,7 @@ function RoleSheet({ open, member, isSelf, householdId, householdName, assignedC
               <li>Their roles in this household end.</li>
               <li>
                 {assignedCount > 0
-                  ? `${plural(assignedCount, "task")} assigned to them now ${assignedCount === 1 ? "goes" : "go"} back to TO DO without an assignee.`
+                  ? `${plural(assignedCount, "task")} assigned to them now ${assignedCount === 1 ? "becomes" : "become"} Available again.`
                   : "They have no tasks to do here right now."}
               </li>
               <li>Their completed tasks and cookies stay in the history under their name.</li>

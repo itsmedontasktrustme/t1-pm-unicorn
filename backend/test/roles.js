@@ -68,4 +68,73 @@ describe("HK-52 US4 managing roles", () => {
     const stranger = await signIn("Draco Malfoy");
     expect(await role(owner, stranger, "grant-manager")).to.have.status(404);
   });
+  describe("HK-284 rejected role changes and a single owner", () => {
+    let audited;
+    let realFetch;
+
+    beforeEach(() => {
+      audited = [];
+      realFetch = global.fetch;
+      global.fetch = async (input, options = {}) => {
+        if (String(input).includes("/api/audit") && options.method === "POST") {
+          audited.push(JSON.parse(options.body));
+        }
+        return realFetch(input, options);
+      };
+    });
+
+    afterEach(() => {
+      global.fetch = realFetch;
+    });
+
+    it("BR-HH-40: granting a role the housemate already has is rejected and not audited", async () => {
+      await role(owner, ron, "grant-manager");
+      audited = [];
+      const res = await role(owner, ron, "grant-manager");
+      expect(res).to.have.status(409);
+      expect(res.body).to.include({ code: "already-has-role", error: "This housemate already has this role" });
+      expect(audited.filter((item) => item.component === "housemate")).to.have.length(0);
+    });
+
+    it("BR-HH-40: revoking a role the housemate does not have is rejected and not audited", async () => {
+      const res = await role(owner, ron, "remove-manager");
+      expect(res).to.have.status(409);
+      expect(res.body).to.include({ code: "does-not-have-role", error: "This housemate does not have this role" });
+      expect(audited.filter((item) => item.component === "housemate")).to.have.length(0);
+    });
+
+    it("a successful change is audited once per changed housemate", async () => {
+      await role(owner, ron, "grant-manager");
+      expect(audited.filter((item) => item.component === "housemate")).to.have.length(1);
+    });
+
+    it("BR-HH-30: two hand-overs at the same time leave exactly one owner", async () => {
+      const results = await Promise.all([role(owner, ron, "hand-over-owner"), role(owner, hermione, "hand-over-owner")]);
+      expect(results.map((res) => res.status).sort()).to.deep.equal([200, 403]);
+
+      const owners = await database("housemate_role")
+        .join("housemate", "housemate.id", "housemate_role.housemate_id")
+        .where({ "housemate.household_id": household.id, "housemate_role.role": "owner" })
+        .select("housemate.resident_id");
+      expect(owners).to.have.length(1);
+      const winner = results[0].status === 200 ? ron : hermione;
+      expect(String(owners[0].resident_id)).to.equal(String(winner.id));
+    });
+
+    it("BR-HH-30: a hand-over and a role change at the same time keep the permissions consistent", async () => {
+      const [handOver, grant] = await Promise.all([role(owner, ron, "hand-over-owner"), role(owner, hermione, "grant-manager")]);
+      expect(handOver).to.have.status(200);
+      // The grant either ran before the hand-over (then Hermione is a manager) or was refused afterwards.
+      const hermioneRoles = (await database("housemate_role")
+        .join("housemate", "housemate.id", "housemate_role.housemate_id")
+        .where({ "housemate.household_id": household.id, "housemate.resident_id": hermione.id })
+        .select("role")).map((row) => row.role);
+      if (grant.status === 200) {
+        expect(hermioneRoles).to.deep.equal(["manager"]);
+      } else {
+        expect(grant).to.have.status(403);
+        expect(hermioneRoles).to.deep.equal([]);
+      }
+    });
+  });
 });

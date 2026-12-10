@@ -46,8 +46,8 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
       expect(tasks.find((task) => task.id === done.id)).to.include({ status: "done", assigneeId: ron.id });
 
       const history = (await molly.get(`${path}/history`)).body.history;
-      expect(history.completed[0]).to.include({ id: done.id, assigneeName: "Ron Weasley", cookies: 5 });
-      expect(history.totals).to.deep.include({ id: ron.id, name: "Ron Weasley", cookies: 5 });
+      expect(history.completed[0]).to.include({ id: done.id, assigneeName: "Ron", cookies: 5 });
+      expect(history.totals).to.deep.include({ id: ron.id, name: "Ron", cookies: 5 });
 
     });
 
@@ -69,7 +69,7 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
 
       await join(ron);
       const back = (await molly.get(path)).body.household.members.find((member) => member.id === ron.id);
-      expect(back).to.deep.equal({ id: ron.id, name: "Ron Weasley", roles: ["housemate"], cookies: 3 });
+      expect(back).to.deep.equal({ id: ron.id, name: "Ron", roles: ["housemate"], cookies: 3 });
     });
 
     it("someone who is not a housemate cannot leave", async () => {
@@ -202,7 +202,7 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
       expect(history.totals).to.deep.include({ id: ron.id, name: "Ron", cookies: 4 });
 
       const row = await database("resident").where({ id: ron.id }).first();
-      expect(row).to.include({ name: "Ron", email: null, auth_user_id: null });
+      expect(row).to.include({ name: null, nickname: "Ron", email: null, auth_user_id: null });
 
       // The old session is no longer a resident; signing in again (POST /api/me) creates a new one.
       expect(await ron.get("/api/me")).to.have.status(401);

@@ -37,13 +37,13 @@ async function cookiesByResident(householdId) {
   return Object.fromEntries(rows.map((row) => [String(row.resident_id), Number(row.cookies) || 0]));
 }
 
-/** Members of a household with roles and cookies, owner first. */
+/** Members of a household with roles and cookies, owner first. `name` is the nickname (BR-RES-06, BR-HH-25). */
 async function listMembers(householdId) {
   const rows = await database("housemate as h")
     .join("resident as r", "r.id", "h.resident_id")
     .leftJoin("housemate_role as hr", "hr.housemate_id", "h.id")
     .where({ "h.household_id": householdId })
-    .select("h.id as housemate_id", "r.id as resident_id", "r.name", "hr.role", "h.create_dt");
+    .select("h.id as housemate_id", "r.id as resident_id", "r.nickname as name", "hr.role", "h.create_dt");
   const cookies = await cookiesByResident(householdId);
 
   const byResident = new Map();

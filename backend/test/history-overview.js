@@ -53,10 +53,10 @@ describe("HK-88 / HK-91 history overview (US10)", () => {
       ["Feed the chickens", 3],
       ["De-gnome the garden", 5]
     ]);
-    expect(history.completed[2]).to.include({ memberId: ginny.id, assigneeName: "Ginny Weasley", markedById: ginny.id });
+    expect(history.completed[2]).to.include({ memberId: ginny.id, assigneeName: "Ginny", markedById: ginny.id });
     expect(history.totals).to.deep.equal([
-      { id: ginny.id, name: "Ginny Weasley", cookies: 5 },
-      { id: owner.id, name: "Molly Weasley", cookies: 3 }
+      { id: ginny.id, name: "Ginny", cookies: 5 },
+      { id: owner.id, name: "Molly", cookies: 3 }
     ]);
   });
 

@@ -4,10 +4,15 @@
  * Rules: exactly one owner, the owner is always a manager (6a / 6b);
  * after a hand-over the previous owner stays a manager (BR-HH-34);
  * when the manager role is removed, the housemate's tasks are not affected (BR-HH-41).
+ *
+ * HK-284: granting a role the housemate already has or revoking one they do not have is rejected
+ * (BR-HH-40) and nothing is audited. The owner's and the target's rows are locked and checked again
+ * inside the transaction, so two hand-overs at the same time cannot leave two owners (BR-HH-30):
+ * the second one waits, then finds that the caller is no longer the owner.
  */
 const database = require("../database");
 const { audit } = require("./audit");
-const { badRequest, forbidden, notFound } = require("./errors");
+const { badRequest, conflict, forbidden, notFound } = require("./errors");
 const { findMembership, requireMembership } = require("./households");
 
 const MESSAGES = {
@@ -15,6 +20,8 @@ const MESSAGES = {
   ownerIsManager: "The owner must always be a manager",
   handOverFirst: "Hand over the owner role to another housemate first",
   memberNotFound: "Housemate not found.",
+  alreadyHasRole: "This housemate already has this role",
+  doesNotHaveRole: "This housemate does not have this role",
   unknownAction: "Choose a role change: grant manager role, remove manager role or hand over owner role."
 };
 
@@ -58,9 +65,37 @@ async function changeRole(householdId, memberId, action, residentId) {
   }
 
   await database.transaction(async (trx) => {
+    // Lock the caller's owner role first: a concurrent hand-over waits here and then sees the change.
+    const ownerRole = await trx("housemate_role")
+      .where({ housemate_id: viewer.housemateId, role: "owner" })
+      .forUpdate()
+      .first();
+    if (!ownerRole) {
+      throw forbidden(MESSAGES.onlyOwner, "not-owner");
+    }
+    const housemate = await trx("housemate")
+      .where({ id: target.housemateId, household_id: viewer.householdId })
+      .forUpdate()
+      .first();
+    if (!housemate) {
+      throw notFound(MESSAGES.memberNotFound);
+    }
+    const roles = (await trx("housemate_role").where({ housemate_id: target.housemateId }).select("role"))
+      .map((row) => row.role);
+
+    if (action === "grant-manager" && roles.includes("manager")) {
+      throw conflict(MESSAGES.alreadyHasRole, "already-has-role");
+    }
+    if (action === "remove-manager" && !roles.includes("manager")) {
+      throw conflict(MESSAGES.doesNotHaveRole, "does-not-have-role");
+    }
+    if (action === "hand-over-owner" && roles.includes("owner")) {
+      throw conflict(MESSAGES.alreadyHasRole, "already-has-role");
+    }
+
     const record = { entity: "housemate", actorId: residentId, householdId: viewer.householdId, operation: "update" };
     if (action === "grant-manager") {
-      await addRole(trx, target.housemateId, "manager");
+      await trx("housemate_role").insert({ housemate_id: target.housemateId, role: "manager" });
     } else if (action === "remove-manager") {
       await trx("housemate_role").where({ housemate_id: target.housemateId, role: "manager" }).delete();
     } else {

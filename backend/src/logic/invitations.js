@@ -102,7 +102,7 @@ async function findValidInvitation(db, code, { lock = false } = {}) {
     .join("household as hh", "hh.id", "i.household_id")
     .leftJoin("resident as r", "r.id", "i.created_by")
     .where("i.code", normalizeCode(code))
-    .select("i.*", "hh.name as household_name", "r.name as invited_by")
+    .select("i.*", "hh.name as household_name", "r.nickname as invited_by")
     .first();
   if (lock) {
     query = query.forUpdate();

@@ -69,7 +69,7 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
 
       const res = await housemate.get(`/api/households/${household.id}`);
       const { members, tasks } = res.body.household;
-      expect(members.map((member) => member.name)).to.deep.equal(["Molly Weasley", "Ginny Weasley"]);
+      expect(members.map((member) => member.name)).to.deep.equal(["Molly", "Ginny"]);
       expect(members[1]).to.deep.include({ roles: ["housemate"], cookies: 5 });
       expect(tasks.map((task) => [task.title, task.status])).to.deep.equal([
         ["De-gnome the garden", "done"],
@@ -97,7 +97,7 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
     it("shows a housemate's profile with current and completed tasks", async () => {
       const res = await owner.get(`/api/households/${household.id}/members/${housemate.id}`);
       const { profile } = res.body;
-      expect(profile.member.name).to.equal("Ginny Weasley");
+      expect(profile.member.name).to.equal("Ginny");
       expect(profile.viewerIsOwner).to.equal(true);
       expect(profile.stats).to.deep.equal({ assignedNow: 1, done: 1, doneThisWeek: 1 });
     });

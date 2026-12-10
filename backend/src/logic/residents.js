@@ -1,16 +1,21 @@
 /*
  * Residents (US0). A resident is a signed-in Google user; the Clerk user id (token "sub")
  * is stored as auth_user_id. The resident row is created on the first sign-in.
+ *
+ * HK-280 / HK-129: name and e-mail come from Google and are refreshed on sign-in (BR-RES-04);
+ * the nickname is set once from the name and then only the resident changes it (BR-RES-05).
+ * Only the resident sees their own name and e-mail; everybody else sees the nickname (BR-RES-06).
  */
 const database = require("../database");
 const { audit } = require("./audit");
 const { requireAuth } = require("./auth");
-const { ApiError } = require("./errors");
+const { ApiError, badRequest } = require("./errors");
+const { NICKNAME_MESSAGE, cleanNickname, nicknameOf } = require("./nickname");
 
 const NAME_MAX = 50;
 
 function toResident(row) {
-  return { id: String(row.id), name: row.name, email: row.email || null };
+  return { id: String(row.id), name: row.name, email: row.email || null, nickname: row.nickname };
 }
 
 function cleanName(name, email) {
@@ -54,7 +59,8 @@ async function ensureResident(authUserId, { name, email } = {}) {
       // The new resident is the actor of their own record (BR-AUD-05). No names or e-mails in the
       // description: audit records outlive the account, its personal data must not (BR-RES-11).
       await database.transaction(async (trx) => {
-        const [id] = await trx("resident").insert({ auth_user_id: authUserId, ...profile });
+        const nickname = nicknameOf(name, email);
+        const [id] = await trx("resident").insert({ auth_user_id: authUserId, ...profile, nickname });
         await audit(trx, { entity: "resident", entityId: id, actorId: id, operation: "create", action: "Created on the first sign-in" });
       });
     } catch (error) {
@@ -66,6 +72,23 @@ async function ensureResident(authUserId, { name, email } = {}) {
   }
 
   return toResident(await findByAuthUserId(authUserId));
+}
+
+/** BR-RES-05 (HK-129): the resident changes their own nickname. */
+async function updateNickname(residentId, value) {
+  const nickname = cleanNickname(value);
+  if (!nickname) {
+    throw badRequest(NICKNAME_MESSAGE, "invalid", { nickname: NICKNAME_MESSAGE });
+  }
+  await database.transaction(async (trx) => {
+    const current = await trx("resident").where({ id: residentId }).forUpdate().first();
+    if (current.nickname === nickname) {
+      return;
+    }
+    await trx("resident").where({ id: residentId }).update({ nickname });
+    await audit(trx, { entity: "resident", entityId: residentId, actorId: residentId, operation: "update", action: "Changed the nickname" });
+  });
+  return toResident(await database("resident").where({ id: residentId }).first());
 }
 
 /**
@@ -91,4 +114,4 @@ const requireResident = [
   }
 ];
 
-module.exports = { ensureResident, findByAuthUserId, requireResident, toResident, NAME_MAX };
+module.exports = { ensureResident, findByAuthUserId, requireResident, toResident, updateNickname, NAME_MAX };

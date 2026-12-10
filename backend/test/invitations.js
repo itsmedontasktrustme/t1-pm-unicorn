@@ -69,7 +69,7 @@ describe("Invitations (Business Rules 1.3, HK-273)", () => {
 
     it("BR-INV-05: shows the household and who invited (lower case and without dashes too)", async () => {
       const res = await luna.get(`/api/invitations/${code.toLowerCase().replace(/-/g, "")}`);
-      expect(res.body.invitation).to.include({ householdName: "Ravenclaw Tower", invitedBy: "Minerva McGonagall", memberCount: 1 });
+      expect(res.body.invitation).to.include({ householdName: "Ravenclaw Tower", invitedBy: "Minerva", memberCount: 1 });
     });
 
 
