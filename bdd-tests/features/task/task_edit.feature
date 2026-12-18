@@ -13,11 +13,11 @@ Feature: Task editing
       | alias       | name     | description  |
       | Household 1 | Novákovi | Family house |
     And the following housemates:
-      | alias        | household   | resident   | status | roles          |
-      | Housemate 1  | Household 1 | Resident 1 | member | owner, manager |
-      | Housemate 3  | Household 1 | Resident 2 | member | manager        |
-      | Housemate 3a | Household 1 | Resident 2 | member |                |
-      | Housemate 4  | Household 1 | Resident 3 | member |                |
+      | alias        | household   | resident   | roles          |
+      | Housemate 1  | Household 1 | Resident 1 | owner, manager |
+      | Housemate 3  | Household 1 | Resident 2 | manager        |
+      | Housemate 3a | Household 1 | Resident 2 |                |
+      | Housemate 4  | Household 1 | Resident 3 |                |
     And the following tasks:
       | alias   | household   | name              | description                | manager    | assignee   | due date | due time | cookies | status    |
       | Task 1  | Household 1 | Tidy up           | Tidy the table             | Resident 1 |            |          |          |       5 | Available |
