@@ -18,8 +18,8 @@ Feature: Household creation
       | Household 9  | '   '                 | Dům s názvem, který obsahuje pouze mezery, aby se otestovalo chování aplikace při zadávání názvu domácnosti, který je neplatný a skládá se pouze z bílých znaků.                                                                                                 |
       | Household 10 | Novákovi              | Dům s duplicitním názvem                                                                                                                                                                                                                                         |
     And the following housemates:
-      | alias       | household   | resident   | status | roles          |
-      | Housemate 1 | Household 1 | Resident 1 | member | owner, manager |
+      | alias       | household   | resident   | roles          |
+      | Housemate 1 | Household 1 | Resident 1 | owner, manager |
     And user is on the sign-in page
 
   # --- Positive scenarios ---

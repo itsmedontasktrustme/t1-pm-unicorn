@@ -11,11 +11,11 @@ Feature: Housemate creation
       | Household 1 | Novákovi      | Family house |
       | Household 2 | Byt Vinohrady |              |
     And the following housemates:
-      | alias       | household   | resident   | status  | roles          |
-      | Housemate 1 | Household 1 | Resident 1 | member  | owner, manager |
-      | Housemate 2 | Household 2 | Resident 2 | member  | owner, manager |
-      | Housemate 3 | Household 1 | Resident 2 | member  | manager        |
-      | Housemate 4 | Household 1 | Resident 3 | member |                |
+      | alias       | household   | resident   | roles          |
+      | Housemate 1 | Household 1 | Resident 1 | owner, manager |
+      | Housemate 2 | Household 2 | Resident 2 | owner, manager |
+      | Housemate 3 | Household 1 | Resident 2 | manager        |
+      | Housemate 4 | Household 1 | Resident 3 |                |
     And the following invitations:
       | alias        | household   | code       | alternative_code | valid_until |
       | Invitation 1 | Household 1 | HK-7K2M-5P | hk7k2m5p         |         +7d |

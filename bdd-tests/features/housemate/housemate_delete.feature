@@ -11,11 +11,11 @@ Feature: Housemate deletion
       | Household 1 | Novákovi      | Family house |
       | Household 2 | Byt Vinohrady |              |
     And the following housemates:
-      | alias       | household   | resident   | status | roles          |
-      | Housemate 1 | Household 1 | Resident 1 | member | owner, manager |
-      | Housemate 2 | Household 2 | Resident 2 | member | owner, manager |
-      | Housemate 3 | Household 1 | Resident 2 | member | manager        |
-      | Housemate 4 | Household 1 | Resident 3 | member |                |
+      | alias       | household   | resident   | roles          |
+      | Housemate 1 | Household 1 | Resident 1 | owner, manager |
+      | Housemate 2 | Household 2 | Resident 2 | owner, manager |
+      | Housemate 3 | Household 1 | Resident 2 | manager        |
+      | Housemate 4 | Household 1 | Resident 3 |                |
     And the following tasks:
       | alias   | household   | name             | description          | manager    | assignee   | cookies | status    |
       | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 3 |       5 | Assigned  |
