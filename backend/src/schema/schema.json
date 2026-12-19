@@ -202,7 +202,8 @@
                   "resident": {
                     "id": "2001",
                     "name": "Franta Jetel",
-                    "email": "franta.jetel@example.com"
+                    "email": "franta.jetel@example.com",
+                    "nickname": "Franta"
                   }
                 }
               }
@@ -243,7 +244,8 @@
                   "resident": {
                     "id": "2001",
                     "name": "Franta Jetel",
-                    "email": "franta.jetel@example.com"
+                    "email": "franta.jetel@example.com",
+                    "nickname": "Franta"
                   }
                 }
               }
@@ -263,7 +265,7 @@
         ],
         "summary": "Change the nickname",
         "operationId": "updateNickname",
-        "description": "**Planned, not implemented yet (HK-280).** The resident changes their nickname: 1–20 characters after trimming, not unique (BR-RES-05, 07). Other residents see only the nickname (BR-RES-06).",
+        "description": "The resident changes their nickname: 1–20 characters after trimming, not unique (BR-RES-05, 07). Other residents see only the nickname (BR-RES-06).",
         "requestBody": {
           "required": true,
           "content": {
@@ -329,9 +331,7 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
-        },
-        "x-status": "planned",
-        "x-jira": "HK-280"
+        }
       },
       "delete": {
         "tags": [
@@ -409,6 +409,8 @@
                       {
                         "id": "1001",
                         "name": "Pařezová chaloupka",
+                        "originalName": "Pařezová chaloupka",
+                        "nickname": "",
                         "description": null
                       }
                     ]
@@ -550,7 +552,7 @@
         ],
         "summary": "Households of the signed-in resident",
         "operationId": "listMyHouseholds",
-        "description": "Households the resident is a housemate of (BR-HH-24).",
+        "description": "Households the resident is a housemate of; `name` is the resident's household nickname if set (BR-HH-17, 24).",
         "responses": {
           "200": {
             "description": "OK",
@@ -601,7 +603,7 @@
         ],
         "summary": "Create a household",
         "operationId": "createHousehold",
-        "description": "Creates a household; the creator becomes a housemate, the owner and a manager (BR-HH-10–13).",
+        "description": "Creates a household; the creator becomes a housemate, the owner and a manager (BR-HH-10–13). One owner cannot own two households with the same name (case and spaces ignored): 409 `duplicate-household-name` (BR-HH-11).",
         "requestBody": {
           "required": true,
           "content": {
@@ -642,6 +644,8 @@
                   "household": {
                     "id": "1001",
                     "name": "Pařezová chaloupka",
+                    "originalName": "Pařezová chaloupka",
+                    "nickname": "",
                     "description": "Chaloupka v mechu a kapradí"
                   }
                 }
@@ -653,6 +657,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -679,7 +686,7 @@
         ],
         "summary": "Household details",
         "operationId": "getHousehold",
-        "description": "Household with its housemates (roles, cookies) and tasks. A resident who is not a housemate gets 404 (BR-HH-04, 23, 25).",
+        "description": "Household with its housemates (roles, cookies) and tasks; `name` is the resident's household nickname if set, `originalName` the household name. A resident who is not a housemate gets 404 (BR-HH-04, 17, 23, 25).",
         "responses": {
           "200": {
             "description": "OK",
@@ -762,6 +769,8 @@
                   "household": {
                     "id": "1001",
                     "name": "Chaloupka 2",
+                    "originalName": "Pařezová chaloupka",
+                    "nickname": "",
                     "description": "Chaloupka v mechu a kapradí"
                   }
                 }
@@ -793,7 +802,7 @@
         ],
         "summary": "Delete the household",
         "operationId": "deleteHousehold",
-        "description": "Only the owner deletes the household; the typed name must match (BR-HH-60–65). Housemates, roles, invitations and tasks are removed; audit and completion records stay.",
+        "description": "Only the owner deletes the household; the typed name must match the name the owner sees, i.e. their household nickname if set (BR-HH-17, 60–65). Housemates, roles, invitations and tasks are removed; audit and completion records stay.",
         "requestBody": {
           "required": true,
           "content": {
@@ -806,7 +815,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "The household name typed by the owner."
+                    "description": "The household name as the owner sees it (their nickname if set)."
                   }
                 }
               },
@@ -838,6 +847,96 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/households/{householdId}/nickname": {
+      "patch": {
+        "tags": [
+          "Household"
+        ],
+        "summary": "Set my household nickname",
+        "operationId": "setHouseholdNickname",
+        "description": "A housemate sets a private nickname for the household, 0–20 characters after trimming; empty removes it. Only this housemate sees it (BR-HH-17).",
+        "parameters": [
+          {
+            "name": "householdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "ID of the household."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "nickname"
+                ],
+                "properties": {
+                  "nickname": {
+                    "type": "string",
+                    "maxLength": 20
+                  }
+                }
+              },
+              "example": {
+                "nickname": "Chaloupka"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "household"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "household": {
+                      "$ref": "#/components/schemas/Household"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "household": {
+                    "id": "1001",
+                    "name": "Chaloupka",
+                    "originalName": "Pařezová chaloupka",
+                    "nickname": "Chaloupka"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -1043,7 +1142,7 @@
         ],
         "summary": "Change a role",
         "operationId": "changeRole",
-        "description": "The owner grants or revokes the manager role or hands over the owner role (BR-HH-31–40).",
+        "description": "The owner grants or revokes the manager role or hands over the owner role (BR-HH-31–40). Granting a role the housemate already has or revoking one they do not have: 409 `already-has-role` / `does-not-have-role` (BR-HH-40). The owner role cannot go to someone who already owns a household with the same name: 409 `duplicate-household-name` (BR-HH-42).",
         "parameters": [
           {
             "name": "householdId",
@@ -1127,6 +1226,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -2053,7 +2155,7 @@
         ],
         "summary": "Remove the assignee",
         "operationId": "unassignTask",
-        "description": "**Planned, not implemented yet (HK-281).** Any manager removes the assignee of a TO DO task; the task can be picked up again (BR-TASK-36). Sprint 3.",
+        "description": "Any manager removes the assignee of a TO DO task; the task can be picked up again (BR-TASK-36). A DONE task gives 409 `done`; a task without an assignee is returned unchanged.",
         "parameters": [
           {
             "name": "householdId",
@@ -2115,9 +2217,7 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
-        },
-        "x-status": "planned",
-        "x-jira": "HK-281"
+        }
       }
     },
     "/api/audit": {
@@ -2622,7 +2722,7 @@
         "type": "object",
         "required": [
           "id",
-          "name"
+          "nickname"
         ],
         "properties": {
           "id": {
@@ -2630,9 +2730,12 @@
             "readOnly": true
           },
           "name": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "readOnly": true,
-            "description": "Name from Google (BR-RES-04)."
+            "description": "Name from Google (BR-RES-04); only the resident sees it."
           },
           "email": {
             "type": [
@@ -2644,8 +2747,9 @@
           },
           "nickname": {
             "type": "string",
+            "minLength": 1,
             "maxLength": 20,
-            "description": "Planned (HK-280)."
+            "description": "Name shown to other residents; default: first word of the name (BR-RES-05, 06)."
           }
         }
       },
@@ -2674,7 +2778,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 20,
-            "description": "Trimmed; not unique (BR-HH-11)."
+            "description": "Trimmed; one owner cannot own two households with the same name (BR-HH-11)."
           },
           "description": {
             "type": [
@@ -2690,8 +2794,7 @@
         "type": "object",
         "required": [
           "id",
-          "name",
-          "description"
+          "name"
         ],
         "properties": {
           "id": {
@@ -2699,7 +2802,19 @@
             "readOnly": true
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Name shown to the signed-in resident: their household nickname if set, else the household name."
+          },
+          "originalName": {
+            "type": "string",
+            "readOnly": true,
+            "description": "The household name (BR-HH-17)."
+          },
+          "nickname": {
+            "type": "string",
+            "readOnly": true,
+            "maxLength": 20,
+            "description": "The signed-in resident's household nickname; empty when not set."
           },
           "description": {
             "type": "string",
