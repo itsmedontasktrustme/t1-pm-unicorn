@@ -49,7 +49,11 @@ function toCompleted(row) {
 async function householdHistory(householdId, residentId) {
   const { householdId: id } = await requireMembership(householdId, residentId);
   const [household, rows, members, cookies] = await Promise.all([
-    database("household").where({ id }).first(),
+    database("household as hh")
+      .join("housemate as h", "h.household_id", "hh.id")
+      .where({ "hh.id": id, "h.resident_id": residentId })
+      .select("hh.name", "h.nickname")
+      .first(),
     completedQuery().where("t.household_id", id),
     listMembers(id),
     cookiesByResident(id)
@@ -60,8 +64,8 @@ async function householdHistory(householdId, residentId) {
   const former = formerIds.length ? await database("resident").whereIn("id", formerIds).select("id", "name") : [];
   return {
     meId: String(residentId),
-    householdName: household.name,
-    completed: rows.map(toCompleted),
+    householdName: household.nickname || household.name,
+    completed: rows.map(toCompleted).map((task) => ({ ...task, householdName: household.nickname || household.name })),
     totals: [
       ...members.map(({ id: memberId, name, cookies: count }) => ({ id: memberId, name, cookies: count })),
       ...former.map((row) => ({ id: String(row.id), name: row.name, cookies: cookies[String(row.id)] }))
@@ -82,11 +86,12 @@ async function myHistory(residentId) {
       })
     )
   ]);
+  const displayNames = new Map(households.map((household) => [household.id, household.name]));
   return {
     meId: String(residentId),
     totalCookies: perHousehold.reduce((sum, item) => sum + item.cookies, 0),
     perHousehold,
-    completed: rows.map(toCompleted)
+    completed: rows.map(toCompleted).map((task) => ({ ...task, householdName: displayNames.get(task.householdId) || task.householdName }))
   };
 }
 

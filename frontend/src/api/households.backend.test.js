@@ -10,7 +10,8 @@ import {
   listHouseholdHistory,
   listMyHistory,
   listMyHouseholds,
-  listMyMemberships
+  listMyMemberships,
+  setHouseholdNickname
 } from "./households";
 import { request } from "./client";
 
@@ -36,6 +37,10 @@ test("HK-61 / HK-64 / HK-67: household functions call the backend", async () => 
   request.mockResolvedValueOnce({ household: { id: "2", meId: "7", members: [], tasks: [] } });
   await expect(getHousehold(user, "2")).resolves.toMatchObject({ meId: "7" });
   expect(request).toHaveBeenLastCalledWith(user, "GET", "/households/2");
+
+  request.mockResolvedValueOnce({ household: { id: "2", name: "Home", originalName: "Shell Cottage", nickname: "Home" } });
+  await setHouseholdNickname(user, "2", "Home");
+  expect(request).toHaveBeenLastCalledWith(user, "PATCH", "/households/2/nickname", { nickname: "Home" });
 
   request.mockResolvedValueOnce({ memberships: [] });
   await listMyMemberships(user);
