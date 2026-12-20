@@ -5,6 +5,7 @@
  *
  * Who may do what:
  *   create / edit / delete / assign / reassign — any manager of the household (BR-TASK-03, 05, 13, 14)
+ *   unassign       — any manager, an assigned TO DO task becomes available again (BR-TASK-36, HK-281)
  *   pick up        — any housemate, only a TO DO task without an assignee (BR-TASK-12, 20, 33)
  *   mark as done   — only the assignee (BR-TASK-15, 22, 27); cookies only by the due date (BR-CK-02)
  *   return         — any manager, DONE back to TO DO; the assignee stays unless they left (BR-TASK-17, 26, 32)
@@ -42,6 +43,8 @@ const MESSAGES = {
   notManagerEdit: "Only a manager can edit this task",
   notManagerDelete: "Only a manager can delete this task",
   notManagerAssign: "Only a manager can assign this task",
+  notManagerUnassign: "Only a manager can remove the assignee",
+  doneNoUnassign: "A task with the status DONE cannot be unassigned",
   doneNoEdit: "A task with the status DONE cannot be edited",
   doneNoDelete: "A task with the status DONE cannot be deleted",
   doneNoAssign: "A task with the status DONE cannot be assigned",
@@ -236,6 +239,38 @@ async function assignTask(householdId, taskId, residentId, assigneeId) {
   return loadTask(row.id);
 }
 
+/**
+ * BR-TASK-36 (HK-281): any manager removes the assignee of a TO DO task; it stays TO DO and can be
+ * picked up again. A DONE task must be returned first. If the task has no assignee anymore (another
+ * manager was faster), nothing changes and nothing is recorded.
+ */
+async function unassignTask(householdId, taskId, residentId) {
+  const ctx = await householdContext(householdId, residentId);
+  requireManager(ctx, MESSAGES.notManagerUnassign);
+  const row = await findTaskRow(ctx.householdId, taskId);
+  if (row.status === "done") {
+    throw conflict(MESSAGES.doneNoUnassign, "done");
+  }
+  await database.transaction(async (trx) => {
+    const updated = await trx("task")
+      .where({ id: row.id, status: "todo" })
+      .whereNotNull("assignee_id")
+      .update({ assignee_id: null });
+    if (updated > 0) {
+      await auditTask(trx, ctx, row.id, "update", `Removed the assignee of ${named(row)}`);
+      return;
+    }
+    const current = await trx("task").where({ id: row.id }).first();
+    if (!current) {
+      throw notFound(MESSAGES.notFound);
+    }
+    if (current.status === "done") {
+      throw conflict(MESSAGES.doneNoUnassign, "done");
+    }
+  });
+  return loadTask(row.id);
+}
+
 /** BR-TASK-12 / 20 / 33: a housemate picks up a TO DO task without an assignee; only the first one wins. */
 async function pickUpTask(householdId, taskId, residentId) {
   const ctx = await householdContext(householdId, residentId);
@@ -337,6 +372,7 @@ module.exports = {
   updateTask,
   deleteTask,
   assignTask,
+  unassignTask,
   pickUpTask,
   markTaskDone,
   returnTask

@@ -11,12 +11,14 @@ import useResident from "../../logic/useResident";
 import { initials } from "../../logic/format";
 import RoleChips from "../../components/ui/RoleChips";
 import DeleteAccountSheet from "../settings/DeleteAccountSheet";
+import NicknameEditor from "./NicknameEditor";
 
 /*
  * HK-66 Resident profile view (design HK-65): the signed-in resident's own profile.
  * Name and email come from Google (via Clerk) and are not editable here.
  * Total cookies across all households follows US10.
  * Sign out (HK-271) and delete the account (HK-278, BR-RES-08 — "in their profile").
+ * Nickname (HK-280, BR-RES-05 / 06): the only name housemates see; name and e-mail are only for the resident.
  */
 
 
@@ -81,8 +83,9 @@ function ProfilePage() {
           {email && <span className="hk-id-card__email">{email}</span>}
           <span className="hk-id-card__source">
             <GoogleMark />
-            Name and email come from your Google account
+            Name and email come from your Google account. Only you see them.
           </span>
+          <NicknameEditor user={user} />
           <span className="hk-cookie-total">
             <img src={cookieIcon} alt="" />
             {totalCookies} {totalCookies === 1 ? "cookie" : "cookies"} in total

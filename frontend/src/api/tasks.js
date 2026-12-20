@@ -35,6 +35,8 @@ export const MESSAGES = {
   doneNoDelete: "A task with the status DONE cannot be deleted",
   notManagerAssign: "Only a manager can assign this task",
   doneNoAssign: "A task with the status DONE cannot be assigned",
+  notManagerUnassign: "Only a manager can remove the assignee",
+  doneNoUnassign: "A task with the status DONE cannot be unassigned",
   alreadyAssigned: "This task already has an assignee",
   onlyAssigneeDone: "Only the assignee can mark this task as done",
   assignFirst: "Assign the task before marking it as done",
@@ -226,6 +228,23 @@ export async function assignTask(user, householdId, taskId, assigneeId) {
   }
 
   Object.assign(current, { assigneeId: assignee.id, assigneeName: assignee.name, status: "assigned" });
+  save(data);
+  return delay(publicTask(current));
+}
+
+/** BR-TASK-36 (HK-281): a manager removes the assignee; the task stays TO DO and becomes Available. */
+export async function unassignTask(user, householdId, taskId) {
+  if (!USE_PLACEHOLDER_API) {
+    return (await request(user, "POST", `${taskPath(householdId, taskId)}/unassign`)).task;
+  }
+  const { data, household, isManager } = context(user, householdId);
+  requireManager(isManager, MESSAGES.notManagerUnassign);
+  const current = findTask(household, taskId);
+  if (current.status === "done") {
+    throw new ApiError("done", MESSAGES.doneNoUnassign, 409);
+  }
+
+  Object.assign(current, { assigneeId: null, assigneeName: null, status: "available" });
   save(data);
   return delay(publicTask(current));
 }

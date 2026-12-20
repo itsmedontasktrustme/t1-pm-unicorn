@@ -54,7 +54,7 @@ test("a new housemate shows empty states and the owner can manage them", async (
   await renderProfile("hh-gryffindor", "demo-hermione");
 
   expect(screen.getByText("Nothing assigned yet")).toBeInTheDocument();
-  expect(screen.getByText("Hermione can pick up an available task on the Task board.")).toBeInTheDocument();
+  expect(screen.getByText("Hermione G. can pick up an available task on the Task board.")).toBeInTheDocument();
   expect(screen.getByText(/No completed tasks yet/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Manage" })).toBeInTheDocument();
 });

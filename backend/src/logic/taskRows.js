@@ -41,9 +41,10 @@ function taskQuery(db = database) {
       "tc.completed_dt",
       "tc.resident_id as completed_by",
       "tc.credited_cookies",
-      "a.name as assignee_name",
-      "m.name as manager_name",
-      "c.name as completed_by_name"
+      // Other residents see only the nickname (BR-RES-06, BR-TASK-37).
+      "a.nickname as assignee_name",
+      "m.nickname as manager_name",
+      "c.nickname as completed_by_name"
     );
 }
 
