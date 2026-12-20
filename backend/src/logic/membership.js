@@ -42,7 +42,7 @@ async function lockHousemate(trx, householdId, residentId) {
     return null;
   }
   const roles = await trx("housemate_role").where({ housemate_id: row.id }).select("role");
-  return { housemateId: row.id, residentId: Number(row.resident_id), roles: rolesOf(roles.map((item) => item.role)) };
+  return { housemateId: row.id, residentId: Number(row.resident_id), nickname: row.nickname || "", roles: rolesOf(roles.map((item) => item.role)) };
 }
 
 /**
@@ -145,7 +145,7 @@ async function deleteHousehold(householdId, confirmName, residentId) {
       throw forbidden(MESSAGES.onlyOwnerDeletes, "not-owner");
     }
     const typed = typeof confirmName === "string" ? confirmName.trim() : "";
-    if (typed !== household.name) {
+    if (typed !== (me.nickname || household.name)) {
       throw badRequest(MESSAGES.nameMismatch, "name-mismatch", { name: MESSAGES.nameMismatch });
     }
     await eraseHousehold(trx, household, residentId);
@@ -161,7 +161,7 @@ async function deletionPlan(db, residentId, { lock = false } = {}) {
     .join("household as hh", "hh.id", "h.household_id")
     .where({ "h.resident_id": residentId })
     .orderBy("h.create_dt")
-    .select("hh.id", "hh.name");
+    .select("hh.id", "hh.name", "h.nickname");
   const households = lock ? await mine.forUpdate() : await mine;
   const ids = households.map((household) => household.id);
 
@@ -181,7 +181,7 @@ async function deletionPlan(db, residentId, { lock = false } = {}) {
   const plan = { blocking: [], deleted: [], left: [] };
   households.forEach((household) => {
     const key = String(household.id);
-    const item = { id: key, name: household.name };
+    const item = { id: key, name: household.nickname || household.name };
     if ((membersOf.get(key) || 0) <= 1) {
       plan.deleted.push(item);
     } else {
