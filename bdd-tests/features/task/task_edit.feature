@@ -53,10 +53,10 @@ Feature: Task editing
 
   @TC-F-US6-01
   Scenario Outline: Manager changes the task values
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "<task before>" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "<task before>" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -65,7 +65,7 @@ Feature: Task editing
     And "Resident 1" sets task attribute "<attribute>" value to "<value>"
     And "Resident 1" clicks "Save changes"
     Then message "Saved" is displayed
-    And task "<task after>" exists in Homekeeper
+    And tasks "<task after>" exist in Homekeeper
     And task "<task after>" is displayed in the task list for "Household 1"
     And task "<task after>" is displayed in the task detail view for "Household 1"
 
@@ -95,9 +95,10 @@ Feature: Task editing
       | Task 3      | Task 3j    | cookies     | 100                        |
 
   Scenario: Manager cancels editing a task
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And a task "Task 1" exists
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -105,14 +106,14 @@ Feature: Task editing
     And "Resident 1" clicks "Edit task"
     And "Resident 1" sets task attribute "name" value to "{Task 1a.name}"
     And "Resident 1" clicks "Cancel"
-    Then task "Task 1" exists in Homekeeper
+    Then tasks "Task 1" exist in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
 
   Scenario: Another manager edits a task created by someone else
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And tasks "Task 1" exist
     And "Resident 2" is signed in
     And "Resident 2" selects "Household 1" in the household switcher
     When "Resident 2" navigates to "/tasks"
@@ -121,32 +122,32 @@ Feature: Task editing
     And "Resident 2" sets task attribute "name" value to "{Task 1a.name}"
     And "Resident 2" clicks "Save changes"
     Then message "Saved" is displayed
-    And task "Task 1a" exists in Homekeeper
+    And tasks "Task 1a" exist in Homekeeper
     And task "Task 1a" is displayed in the task detail view for "Household 1"
 
   @TC-US6-11
   Scenario: Removing the manager role leaves tasks unchanged
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 4" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 4" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 2"
     And "Resident 1" clicks "Remove manager role"
     Then message "Jana Nováková is no longer a manager" is displayed
-    And housemate "Housemate 3a" exists in Homekeeper
-    And task "Task 4" exists in Homekeeper
+    And housemates "Housemate 3a" exist in Homekeeper
+    And tasks "Task 4" exist in Homekeeper
 
   # --- Negative scenarios ---
 
   @TC-US6-01 @TC-US6-02 @TC-US6-03
   Scenario Outline: Manager cannot save a task with invalid values
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And a task "Task 1" exists
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -155,7 +156,7 @@ Feature: Task editing
     And "Resident 1" sets task attribute "<attribute>" value to "<value>"
     And "Resident 1" clicks "Save changes"
     Then message "<error>" is displayed
-    And task "Task 1" exists in Homekeeper
+    And tasks "Task 1" exist in Homekeeper
 
     Examples:
       | attribute | value             | error                                                       |
@@ -168,36 +169,36 @@ Feature: Task editing
 
   @TC-US6-05
   Scenario: Manager cannot edit a completed task
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 5" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 5" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks?filter=done"
     And "Resident 1" opens task "Task 5"
     Then message "A task with the status DONE cannot be edited. Return it first to make changes." is displayed
     And button "Edit task" is not displayed
-    And task "Task 5" exists in Homekeeper
+    And tasks "Task 5" exist in Homekeeper
 
   @TC-US6-08
   Scenario: Housemate without the manager role cannot edit a task
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
     And "Resident 3" opens task "Task 1"
     Then button "Edit task" is not displayed
-    And task "Task 1" exists in Homekeeper
+    And tasks "Task 1" exist in Homekeeper
 
   Scenario: Manager sees an error when saving edits to a task concurrently marked as done
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 2" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 2" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"

@@ -25,9 +25,9 @@ Feature: Housemate creation
   # --- Positive scenarios ---
 
   Scenario: Resident joins a household with a valid invitation code
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And invitation "Invitation 1" exists
     And "Resident 3" is signed in
     When "Resident 3" clicks "Join with an invitation"
@@ -39,12 +39,12 @@ Feature: Housemate creation
     Then "home" page is displayed
     And message "Welcome to {Household 1.name}!" is displayed
     And message "You’re now a housemate. Pick up a task to earn your first cookies." is displayed
-    And housemate "Housemate 4" exists in Homekeeper
+    And housemates "Housemate 4" exist in Homekeeper
 
   Scenario: Resident can join using an invitation code in lowercase without dashes
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And invitation "Invitation 1" exists
     And "Resident 3" is signed in
     When "Resident 3" navigates to "/household/join"
@@ -54,12 +54,12 @@ Feature: Housemate creation
     When "Resident 3" clicks "Join household"
     Then "home" page is displayed
     And message "Welcome to {Household 1.name}!" is displayed
-    And housemate "Housemate 4" exists in Homekeeper
+    And housemates "Housemate 4" exist in Homekeeper
 
   Scenario: Resident cancels joining a household on the invitation preview screen
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And invitation "Invitation 1" exists
     And "Resident 3" is signed in
     When "Resident 3" navigates to "/household/join"
@@ -68,12 +68,12 @@ Feature: Housemate creation
     Then message "You’re invited!" is displayed
     When "Resident 3" clicks "Not now"
     Then "welcome" page is displayed
-    And housemate "Housemate 4" does not exist in Homekeeper
+    And housemates "Housemate 4" do not exist in Homekeeper
 
   # --- Negative scenarios ---
 
   Scenario: Resident cannot join with an unknown invitation code
-    Given resident "Resident 3" exists
+    Given residents "Resident 3" exist
     And "Resident 3" is signed in
     When "Resident 3" navigates to "/household/join"
     And "Resident 3" enters invitation code "HK-0000-00"
@@ -81,28 +81,28 @@ Feature: Housemate creation
     Then message "This invitation is invalid or has expired" is displayed
 
   Scenario: Resident cannot join with an expired invitation code
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And invitation "Invitation 2" exists
     And "Resident 3" is signed in
     When "Resident 3" navigates to "/household/join"
     And "Resident 3" enters the invitation code "{Invitation 2.code}"
     And "Resident 3" clicks "Check code"
     Then message "This invitation is invalid or has expired" is displayed
-    And housemate "Housemate 4" does not exist in Homekeeper
+    And housemates "Housemate 4" do not exist in Homekeeper
 
   Scenario: Resident cannot check an empty invitation code
-    Given resident "Resident 3" exists
+    Given residents "Resident 3" exist
     And "Resident 3" is signed in
     When "Resident 3" navigates to "/household/join"
     And "Resident 3" clicks "Check code"
     Then message "Enter the code from your invitation." is displayed
 
   Scenario: Existing housemate cannot join their own household again
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3"
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
     And invitation "Invitation 1" exists
     And "Resident 2" is signed in
     When "Resident 2" navigates to "/household/join"
@@ -112,10 +112,9 @@ Feature: Housemate creation
     Then message "You are already a housemate of this household" is displayed
 
   Scenario: Invitation code cannot be reused after another resident has joined
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And invitation "Invitation 1" exists
     And "Resident 3" is signed in
     When "Resident 3" navigates to "/household/join"
@@ -130,9 +129,9 @@ Feature: Housemate creation
     Then message "This invitation is invalid or has expired" is displayed
 
   Scenario: Error banner is shown when backend fails while joining a household
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And invitation "Invitation 1" exists
     And "Resident 3" is signed in
     And backend returns server error when joining a household
@@ -141,4 +140,4 @@ Feature: Housemate creation
     And "Resident 3" clicks "Check code"
     And "Resident 3" clicks "Join household"
     Then message "We couldn’t join the household" is displayed
-    And housemate "Housemate 4" does not exist in Homekeeper
+    And housemates "Housemate 4" do not exist in Homekeeper

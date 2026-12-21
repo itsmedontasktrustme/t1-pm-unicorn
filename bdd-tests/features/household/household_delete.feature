@@ -27,9 +27,9 @@ Feature: Household deletion
   # --- Positive scenarios ---
 
   Scenario: Owner cancels deleting a household
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/settings"
@@ -42,14 +42,14 @@ Feature: Household deletion
     And button "Cancel" is displayed
     And button "Delete household" is displayed
     When "Resident 1" clicks "Cancel"
-    Then household "Household 1" exists in Homekeeper
+    Then households "Household 1" exist in Homekeeper
 
   Scenario: Owner deletes their only household and is redirected to welcome page
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
     And invitation "Invitation 1" exists
-    And a task "Task 1" exists
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/settings"
@@ -57,13 +57,13 @@ Feature: Household deletion
     And "Resident 1" enters confirmation household name "{Household 1.name}"
     And "Resident 1" clicks "Delete household"
     Then "welcome" page is displayed
-    And household "Household 1" does not exist in Homekeeper
-    And task "Task 1" does not exist in Homekeeper
+    And households "Household 1" do not exist in Homekeeper
+    And tasks "Task 1" do not exist in Homekeeper
 
   Scenario: Owner of two households deletes one household and stays in the app
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And household "Household 2" exists with housemates "Housemate 2"
+    Given residents "Resident 1" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 2" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/settings"
@@ -71,14 +71,15 @@ Feature: Household deletion
     And "Resident 1" enters confirmation household name "{Household 1.name}"
     And "Resident 1" clicks "Delete household"
     Then message "{Household 1.name} was deleted" is displayed
-    And household "Household 1" does not exist in Homekeeper
-    And household "Household 2" exists in Homekeeper
+    And households "Household 1" do not exist in Homekeeper
+    And households "Household 2" exist in Homekeeper
 
   # --- Negative scenarios ---
 
   Scenario Outline: Owner cannot delete a household when the confirmation name does not match
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/settings"
@@ -86,7 +87,7 @@ Feature: Household deletion
     And "Resident 1" enters confirmation household name "<name>"
     And "Resident 1" clicks "Delete household"
     Then message "The household name does not match" is displayed
-    And household "Household 1" exists in Homekeeper
+    And households "Household 1" exist in Homekeeper
 
     Examples:
       | name       | comment         |
@@ -95,14 +96,14 @@ Feature: Household deletion
       | novákovi   | Wrong casing    |
 
   Scenario Outline: Non-owner housemate cannot delete a household
-    Given resident "Resident 1" exists
-    And resident "<resident>" exists
-    And household "Household 1" exists with housemates "Housemate 1, <housemate>"
+    Given residents "Resident 1, <resident>" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, <housemate>" exist
     And "<resident>" is signed in
     And "<resident>" selects "Household 1" in the household switcher
     When "<resident>" navigates to "/settings"
     Then button "Delete household" is not displayed
-    And household "Household 1" exists in Homekeeper
+    And households "Household 1" exist in Homekeeper
 
     Examples:
       | resident   | housemate   | comment            |

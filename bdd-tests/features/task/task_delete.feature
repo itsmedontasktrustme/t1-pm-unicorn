@@ -24,9 +24,10 @@ Feature: Task deletion
   # --- Positive scenarios ---
 
   Scenario: Manager cancels deleting a task
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And a task "Task 1" exists
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -37,16 +38,15 @@ Feature: Task deletion
     And button "Keep task" is displayed
     And button "Delete task" is displayed
     When "Resident 1" clicks "Keep task"
-    Then task "Task 1" exists in Homekeeper
+    Then tasks "Task 1" exist in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
 
   @TC-US6-06
   Scenario Outline: Manager deletes a TO DO task
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "<task>" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "<task>" exist
     And "<manager>" is signed in
     And "<manager>" selects "Household 1" in the household switcher
     When "<manager>" navigates to "/tasks"
@@ -55,7 +55,7 @@ Feature: Task deletion
     Then message "Delete this task?" is displayed
     When "<manager>" clicks "Delete task"
     Then message "Task deleted" is displayed
-    And task "<task>" does not exist in Homekeeper
+    And tasks "<task>" do not exist in Homekeeper
     And task "<task>" is not displayed in the task list for "Household 1"
 
     Examples:
@@ -68,35 +68,35 @@ Feature: Task deletion
 
   @TC-US6-07
   Scenario: Manager cannot delete a completed task
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 3" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 3" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks?filter=done"
     And "Resident 1" opens task "Task 3"
     Then button "Delete task" is not displayed
-    And task "Task 3" exists in Homekeeper
+    And tasks "Task 3" exist in Homekeeper
 
   @TC-US6-08
   Scenario: Housemate without the manager role cannot delete a task
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
     And "Resident 3" opens task "Task 1"
     Then button "Delete task" is not displayed
-    And task "Task 1" exists in Homekeeper
+    And tasks "Task 1" exist in Homekeeper
 
   Scenario: Manager sees an error when deleting a task concurrently marked as done
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 2" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 2" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"

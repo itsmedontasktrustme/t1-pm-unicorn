@@ -8,6 +8,14 @@ services:
     depends_on:
       - oidc-mock
 
+  audit:
+    environment:
+      - CLERK_JWT_KEY_FILE=/run/oidc/public.pem
+    volumes:
+      - ./bdd-tests/oidc-mock/public.pem:/run/oidc/public.pem:ro
+    depends_on:
+      - oidc-mock
+
   oidc-mock:
     build: bdd-tests/oidc-mock
     ports:

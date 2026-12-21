@@ -33,16 +33,16 @@ Feature: Task completion
       | alias     | household   | name             | description          | manager    | assignee   | cookies | credited cookies | due date  | due time  | status   |
       | Task 100  | Household 1 | Water the plants | Water all the plants | Resident 1 | <assignee> |       5 |                  | <dueDate> | <dueTime> | Assigned |
       | Task 100a | Household 1 | Water the plants | Water all the plants | Resident 1 | <assignee> |       5 | <credited>       | <dueDate> | <dueTime> | Done     |
-    And resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 100" exists
+    And residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 100" exist
     And "<assignee>" is signed in
     And "<assignee>" selects "Household 1" in the household switcher
     When "<assignee>" navigates to "/tasks"
     And "<assignee>" clicks "Mark as done" for task "Task 100"
     Then message "<toast>" is displayed
-    And task "Task 100a" exists in Homekeeper
+    And tasks "Task 100a" exist in Homekeeper
     When "<assignee>" navigates to "/tasks?filter=done"
     Then task "Task 100a" is displayed in the task list for "Household 1"
     And task "Task 100a" is displayed in the task detail view for "Household 1"
@@ -63,24 +63,24 @@ Feature: Task completion
       | Resident 1 | +0d     | -1m     | 0        | Marked as done. No cookies for this one.   | Owner completes overdue    |
 
   Scenario: Assignee completes a task from the task detail view
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
     And "Resident 3" opens task "Task 1"
     And "Resident 3" clicks "Mark as done"
     Then message "Nice work! +5 cookies for you" is displayed
-    And task "Task 1a" exists in Homekeeper
+    And tasks "Task 1a" exist in Homekeeper
     And task "Task 1a" is displayed in the task detail view for "Household 1"
 
   Scenario: Overdue task detail warns assignee that no cookies will be awarded
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 2" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 2" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
@@ -88,14 +88,14 @@ Feature: Task completion
     Then message "It can still be marked as done, but you get no cookies for it." is displayed
     When "Resident 3" clicks "Mark as done"
     Then message "Marked as done. No cookies for this one." is displayed
-    And task "Task 2a" exists in Homekeeper
+    And tasks "Task 2a" exist in Homekeeper
     And task "Task 2a" is displayed in the task detail view for "Household 1"
 
   Scenario: Completed task moves from Mine filter to Done filter and preserves its details after reload
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks?filter=mine"
@@ -107,10 +107,10 @@ Feature: Task completion
     And task "Task 1a" is displayed in the task detail view for "Household 1"
 
   Scenario: Manager cancels returning a completed task
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 4" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 4" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks?filter=done"
@@ -121,15 +121,14 @@ Feature: Task completion
     And button "Cancel" is displayed
     And button "Return task" is displayed
     When "Resident 1" clicks "Cancel"
-    Then task "Task 4" exists in Homekeeper
+    Then tasks "Task 4" exist in Homekeeper
     And task "Task 4" is displayed in the task detail view for "Household 1"
 
   Scenario Outline: Manager returns a completed task and its cookies stop counting
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 4" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 4" exist
     And "<manager>" is signed in
     And "<manager>" selects "Household 1" in the household switcher
     When "<manager>" navigates to "/tasks?filter=done"
@@ -138,7 +137,7 @@ Feature: Task completion
     Then message "Return this task?" is displayed
     When "<manager>" clicks "Return task"
     Then message "Task returned" is displayed
-    And task "Task 4a" exists in Homekeeper
+    And tasks "Task 4a" exist in Homekeeper
     And task "Task 4a" is displayed in the task detail view for "Household 1"
     When "<manager>" signs out
     And "Resident 3" signs in with Google
@@ -156,11 +155,10 @@ Feature: Task completion
       | alias     | household   | name             | description    | manager    | assignee   | cookies | credited cookies | due date  | due time  | status |
       | Task 200  | Household 1 | Take out rubbish | Empty the bins | Resident 1 | Resident 3 |       5 |                5 | <dueDate> | <dueTime> | Done   |
       | Task 200a | Household 1 | Take out rubbish | Empty the bins | Resident 1 | Resident 3 |       5 | <credited>       | <dueDate> | <dueTime> | Done   |
-    And resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 5" exists
-    And a task "Task 200" exists
+    And residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 5, Task 200" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks?filter=done"
@@ -174,7 +172,7 @@ Feature: Task completion
     And "Resident 3" navigates to "/tasks"
     And "Resident 3" clicks "Mark as done" for task "Task 200"
     Then message "<toast>" is displayed
-    And task "Task 200a" exists in Homekeeper
+    And tasks "Task 200a" exist in Homekeeper
     When "Resident 3" navigates to "/home"
     Then the cookie total for "Resident 3" is "<total>"
 
@@ -186,17 +184,16 @@ Feature: Task completion
   # --- Negative scenarios ---
 
   Scenario Outline: Non-assignee cannot mark an assigned task as done
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 1" exist
     And "<resident>" is signed in
     And "<resident>" selects "Household 1" in the household switcher
     When "<resident>" navigates to "/tasks"
     And "<resident>" opens task "Task 1"
     Then button "Mark as done" is not displayed
-    And task "Task 1" exists in Homekeeper
+    And tasks "Task 1" exist in Homekeeper
 
     Examples:
       | resident   | comment                              |
@@ -204,34 +201,34 @@ Feature: Task completion
       | Resident 2 | Another manager, not assignee        |
 
   Scenario: Unassigned task cannot be marked as done
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And a task "Task 3" exists
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 3" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
     And "Resident 1" opens task "Task 3"
     Then button "Mark as done" is not displayed
-    And task "Task 3" exists in Homekeeper
+    And tasks "Task 3" exist in Homekeeper
 
   Scenario: Housemate without the manager role cannot return a completed task
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 4" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 4" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks?filter=done"
     And "Resident 3" opens task "Task 4"
     Then button "Return task" is not displayed
-    And task "Task 4" exists in Homekeeper
+    And tasks "Task 4" exist in Homekeeper
 
   Scenario: Assignee sees an error when marking a task concurrently reassigned to someone else as done
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
@@ -241,10 +238,10 @@ Feature: Task completion
     Then message "Only the assignee can mark this task as done" is displayed
 
   Scenario: Assignee sees an error when marking a task concurrently marked as done
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"

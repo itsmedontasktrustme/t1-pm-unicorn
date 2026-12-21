@@ -1,4 +1,4 @@
-const { Given, Then } = require("@cucumber/cucumber");
+const { Given, When, Then } = require("@cucumber/cucumber");
 const { expect } = require("@playwright/test");
 
 async function resolveHouseholdAndResident(world, hm) {
@@ -32,10 +32,6 @@ async function resolveHouseholdAndResident(world, hm) {
 Given("the following housemates:", function (dataTable) {
   for (const row of dataTable.hashes()) {
     const alias = row.alias.trim();
-    const status = (row.status || "member").trim();
-    if (status !== "member") {
-      throw new Error(`Invalid housemate status "${status}" for "${alias}". Expected "member".`);
-    }
     const roles = (row.roles || "")
       .split(",")
       .map((role) => role.trim())
@@ -45,40 +41,115 @@ Given("the following housemates:", function (dataTable) {
       alias,
       householdAlias: row.household.trim(),
       residentAlias: row.resident.trim(),
-      status,
+      nickname: (row.nickname || "").trim(),
       roles
     });
   }
 });
 
-Then("housemate {string} exists in Homekeeper", async function (housemateAlias) {
-  const hm = this.getHousemate(housemateAlias);
-  const { householdId, residentId } = await resolveHouseholdAndResident(this, hm);
+function parseAliases(csv) {
+  return csv
+    .split(",")
+    .map((alias) => alias.trim())
+    .filter(Boolean);
+}
 
-  const [rows] = await this.db.execute(
-    "SELECT id, status FROM housemate WHERE household_id = ? AND resident_id = ?",
-    [householdId, residentId]
-  );
+Given("housemate(s) {string} exist(s)", async function (aliasesCsv) {
+  for (const hmAlias of parseAliases(aliasesCsv)) {
+    const hm = this.getHousemate(hmAlias);
 
-  expect(rows).toHaveLength(1);
-  expect(rows[0].status).toBe(hm.status);
+    let householdId = this.householdIds.get(hm.householdAlias);
+    if (!householdId) {
+      const household = this.getHousehold(hm.householdAlias);
+      const [hhResult] = await this.db.execute(
+        "INSERT INTO household (name, description) VALUES (?, ?)",
+        [household.name, household.description || null]
+      );
+      householdId = hhResult.insertId;
+      this.householdIds.set(hm.householdAlias, householdId);
+    }
 
-  const [roleRows] = await this.db.execute(
-    "SELECT role FROM housemate_role WHERE housemate_id = ?",
-    [rows[0].id]
-  );
-  const actualRoles = roleRows.map((row) => row.role).sort();
-  expect(actualRoles).toEqual([...hm.roles].sort());
+    let residentId = this.residentIds.get(hm.residentAlias);
+    if (!residentId) {
+      const account = this.getAccount(hm.residentAlias);
+      const [residentRows] = await this.db.execute(
+        "SELECT id FROM resident WHERE auth_user_id = ?",
+        [account.sub]
+      );
+      expect(
+        residentRows,
+        `Resident "${hm.residentAlias}" must exist before adding housemate "${hmAlias}"`
+      ).toHaveLength(1);
+      residentId = residentRows[0].id;
+      this.residentIds.set(hm.residentAlias, residentId);
+    }
+
+    const [hmResult] = await this.db.execute(
+      "INSERT INTO housemate (household_id, resident_id, nickname) VALUES (?, ?, ?)",
+      [householdId, residentId, hm.nickname || null]
+    );
+    const housemateId = hmResult.insertId;
+
+    for (const role of hm.roles) {
+      await this.db.execute(
+        "INSERT INTO housemate_role (housemate_id, role) VALUES (?, ?)",
+        [housemateId, role]
+      );
+    }
+  }
 });
 
-Then("housemate {string} does not exist in Homekeeper", async function (housemateAlias) {
-  const hm = this.getHousemate(housemateAlias);
-  const { householdId, residentId } = await resolveHouseholdAndResident(this, hm);
+When("{string} sets housemate attribute {string} value to {string}", async function (residentAlias, attribute, rawValue) {
+  this.getAccount(residentAlias);
+  const value = this.resolvePlaceholders(rawValue);
 
-  const [rows] = await this.db.execute(
-    "SELECT id FROM housemate WHERE household_id = ? AND resident_id = ?",
-    [householdId, residentId]
-  );
+  switch (attribute.trim().toLowerCase()) {
+    case "nickname": {
+      await this.page.locator("button.brand-household__edit").click();
+      const input = this.page.locator("#household-nickname");
+      await expect(input).toBeVisible();
+      await input.fill(value);
+      await this.page.locator(".brand-household__form").getByRole("button", { name: "Save", exact: true }).click();
+      await expect(this.page.locator(".brand-household__form")).toHaveCount(0);
+      break;
+    }
+    default:
+      throw new Error(`Unknown housemate attribute "${attribute}". Supported: nickname.`);
+  }
+});
 
-  expect(rows).toHaveLength(0);
+Then("housemate(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) {
+  for (const housemateAlias of parseAliases(aliasesCsv)) {
+    const hm = this.getHousemate(housemateAlias);
+    const { householdId, residentId } = await resolveHouseholdAndResident(this, hm);
+
+    const [rows] = await this.db.execute(
+      "SELECT id, nickname FROM housemate WHERE household_id = ? AND resident_id = ?",
+      [householdId, residentId]
+    );
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].nickname || "").toBe(hm.nickname);
+
+    const [roleRows] = await this.db.execute(
+      "SELECT role FROM housemate_role WHERE housemate_id = ?",
+      [rows[0].id]
+    );
+    const actualRoles = roleRows.map((row) => row.role).sort();
+    expect(actualRoles).toEqual([...hm.roles].sort());
+  }
+});
+
+Then("housemate(s) {string} do(es) not exist in Homekeeper", async function (aliasesCsv) {
+  for (const housemateAlias of parseAliases(aliasesCsv)) {
+    const hm = this.getHousemate(housemateAlias);
+    const { householdId, residentId } = await resolveHouseholdAndResident(this, hm);
+
+    const [rows] = await this.db.execute(
+      "SELECT id FROM housemate WHERE household_id = ? AND resident_id = ?",
+      [householdId, residentId]
+    );
+
+    expect(rows).toHaveLength(0);
+  }
 });

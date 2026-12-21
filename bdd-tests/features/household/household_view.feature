@@ -23,8 +23,9 @@ Feature: Household view
   # --- Positive scenarios ---
 
   Scenario: Owner of one household views its details on the home page
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     Then "home" page is displayed
@@ -32,9 +33,9 @@ Feature: Household view
     And button "Invite housemates" is displayed
 
   Scenario: Housemate of one household views its details on the home page
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 3, Housemate 5"
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 3, Housemate 5" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     Then "home" page is displayed
@@ -42,9 +43,9 @@ Feature: Household view
     And button "Invite housemates" is not displayed
 
   Scenario: Owner of two households switches from the first household to the second
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And household "Household 2" exists with housemates "Housemate 2"
+    Given residents "Resident 1" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 2" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     Then household switcher lists "Household 1" and "Household 2"
@@ -54,9 +55,9 @@ Feature: Household view
     And button "Invite housemates" is displayed
 
   Scenario: Owner of two households switches to the second household and back to the first
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And household "Household 2" exists with housemates "Housemate 2"
+    Given residents "Resident 1" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 2" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     And "Resident 1" selects "Household 2" in the household switcher
@@ -66,10 +67,9 @@ Feature: Household view
     And button "Invite housemates" is displayed
 
   Scenario: Owner of one household and housemate of another switches to the second household
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And household "Household 2" exists with housemates "Housemate 4, Housemate 6"
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 4, Housemate 6" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     Then household switcher lists "Household 1" and "Household 2"
@@ -80,10 +80,9 @@ Feature: Household view
     And button "Invite housemates" is not displayed
 
   Scenario: Owner of one household and housemate of another switches to the second household and back to the first
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And household "Household 2" exists with housemates "Housemate 4, Housemate 6"
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 4, Housemate 6" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     And "Resident 1" selects "Household 2" in the household switcher
@@ -94,10 +93,9 @@ Feature: Household view
     And button "Invite housemates" is displayed
 
   Scenario: Housemate of two households switches from the first household to the second
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 3, Housemate 5"
-    And household "Household 2" exists with housemates "Housemate 4, Housemate 6"
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 3, Housemate 5, Housemate 4, Housemate 6" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     Then household switcher lists "Household 1" and "Household 2"
@@ -108,10 +106,9 @@ Feature: Household view
     And button "Invite housemates" is not displayed
 
   Scenario: Housemate of two households switches to the second household and back to the first
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 3, Housemate 5"
-    And household "Household 2" exists with housemates "Housemate 4, Housemate 6"
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 3, Housemate 5, Housemate 4, Housemate 6" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     And "Resident 1" selects "Household 2" in the household switcher
@@ -121,9 +118,9 @@ Feature: Household view
     And button "Invite housemates" is not displayed
 
   Scenario: Selected household persists after page reload
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
-    And household "Household 2" exists with housemates "Housemate 2"
+    Given residents "Resident 1" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 2" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     And "Resident 1" selects "Household 2" in the household switcher
@@ -133,14 +130,15 @@ Feature: Household view
   # --- Negative scenarios ---
 
   Scenario: Resident without any household is redirected from home to welcome page
-    Given resident "Resident 1" exists
+    Given residents "Resident 1" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     Then "welcome" page is displayed
 
   Scenario: Error state is shown when backend fails to load household details
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     And backend returns server error when loading household details
     When "Resident 1" navigates to "/home"

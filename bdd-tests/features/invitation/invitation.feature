@@ -25,8 +25,9 @@ Feature: Invitation
   # --- Positive scenarios ---
 
   Scenario: Owner creates an invitation with default validity (7 days)
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
@@ -37,8 +38,9 @@ Feature: Invitation
     And an invitation exists for "Household 1" valid for 7 days
 
   Scenario: Creating a new invitation replaces the previous code
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And invitation "Invitation 1" exists
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
@@ -51,8 +53,9 @@ Feature: Invitation
     And an invitation exists for "Household 1" valid for 7 days
 
   Scenario: Owner creates a new invitation when the previous one has expired
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And invitation "Invitation 2" exists
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
@@ -64,8 +67,9 @@ Feature: Invitation
     And an invitation exists for "Household 1" valid for 7 days
 
   Scenario: Owner cancels invitation creation
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
@@ -76,9 +80,9 @@ Feature: Invitation
   # --- Negative scenarios ---
 
   Scenario Outline: Non-owner housemate cannot create an invitation
-    Given resident "Resident 1" exists
-    And resident "<resident>" exists
-    And household "Household 1" exists with housemates "Housemate 1, <housemate>"
+    Given residents "Resident 1, <resident>" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, <housemate>" exist
     And "<resident>" is signed in
     And "<resident>" selects "Household 1" in the household switcher
     When "<resident>" navigates to "/people"
@@ -91,8 +95,9 @@ Feature: Invitation
       | Resident 3 | Housemate 4 |
 
   Scenario: Error banner is shown when backend fails to create an invitation
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     And backend returns server error when creating an invitation

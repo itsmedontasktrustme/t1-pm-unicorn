@@ -133,52 +133,61 @@ Given("the following tasks:", function (dataTable) {
   }
 });
 
-Given("a task {string} exists", async function (taskAlias) {
-  const task = this.getTask(taskAlias);
-  const householdId = await resolveHouseholdId(this, task.householdAlias);
-  const managerId = await resolveResidentId(this, task.managerAlias);
-  const assigneeId = await resolveResidentId(this, task.assigneeAlias);
-  const dueDate = task.resolvedDue || buildDueDate(task.dueRaw, task.dueTimeRaw);
-  const isDone = task.status === "done";
+function parseAliases(csv) {
+  return csv
+    .split(",")
+    .map((alias) => alias.trim())
+    .filter(Boolean);
+}
 
-  const [result] = await this.db.execute(
-    `INSERT INTO task (household_id, name, description, due_dt, cookies, status, manager_id, assignee_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      householdId,
-      task.name,
-      task.description || null,
-      dueDate,
-      task.cookies,
-      task.status,
-      managerId,
-      assigneeId
-    ]
-  );
+Given("(a )task(s) {string} exist(s)", async function (aliasesCsv) {
+  for (const taskAlias of parseAliases(aliasesCsv)) {
+    const task = this.getTask(taskAlias);
+    const householdId = await resolveHouseholdId(this, task.householdAlias);
+    const managerId = await resolveResidentId(this, task.managerAlias);
+    const assigneeId = await resolveResidentId(this, task.assigneeAlias);
+    const dueDate = task.resolvedDue || buildDueDate(task.dueRaw, task.dueTimeRaw);
+    const isDone = task.status === "done";
 
-  const taskId = result.insertId;
-  if (isDone) {
-    const creditedCookies = task.creditedCookies ?? task.cookies;
-    const [completionResult] = await this.db.execute(
-      `INSERT INTO task_completion (task_id, household_id, resident_id, cookies, due_dt, credited_cookies, completed_dt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    const [result] = await this.db.execute(
+      `INSERT INTO task (household_id, name, description, due_dt, cookies, status, manager_id, assignee_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        taskId,
         householdId,
-        assigneeId || managerId,
-        task.cookies,
+        task.name,
+        task.description || null,
         dueDate,
-        creditedCookies,
-        new Date()
+        task.cookies,
+        task.status,
+        managerId,
+        assigneeId
       ]
     );
-    await this.db.execute("UPDATE task SET completion_id = ? WHERE id = ?", [
-      completionResult.insertId,
-      taskId
-    ]);
-  }
 
-  this.taskIds.set(taskAlias, taskId);
+    const taskId = result.insertId;
+    if (isDone) {
+      const creditedCookies = task.creditedCookies ?? task.cookies;
+      const [completionResult] = await this.db.execute(
+        `INSERT INTO task_completion (task_id, household_id, resident_id, cookies, due_dt, credited_cookies, completed_dt)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          taskId,
+          householdId,
+          assigneeId || managerId,
+          task.cookies,
+          dueDate,
+          creditedCookies,
+          new Date()
+        ]
+      );
+      await this.db.execute("UPDATE task SET completion_id = ? WHERE id = ?", [
+        completionResult.insertId,
+        taskId
+      ]);
+    }
+
+    this.taskIds.set(taskAlias, taskId);
+  }
 });
 
 When("{string} creates task {string}", async function (residentAlias, taskAlias) {
@@ -223,62 +232,64 @@ When("{string} creates task {string}", async function (residentAlias, taskAlias)
   }
 });
 
-Then("task {string} exists in Homekeeper", async function (taskAlias) {
-  const task = this.getTask(taskAlias);
-  const expectedAssigneeId = await resolveResidentId(this, task.assigneeAlias);
-  const expectedManagerId = task.managerAlias ? await resolveResidentId(this, task.managerAlias) : null;
+Then("task(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) {
+  for (const taskAlias of parseAliases(aliasesCsv)) {
+    const task = this.getTask(taskAlias);
+    const expectedAssigneeId = await resolveResidentId(this, task.assigneeAlias);
+    const expectedManagerId = task.managerAlias ? await resolveResidentId(this, task.managerAlias) : null;
 
-  let rows;
-  const taskId = this.taskIds.get(taskAlias);
-  if (taskId) {
-    [rows] = await this.db.execute(
-      `SELECT t.id, t.name, t.description, t.due_dt, t.cookies,
-              COALESCE(tc.credited_cookies, 0) AS credited_cookies,
-              t.status, t.manager_id, t.assignee_id
-         FROM task t
-         LEFT JOIN task_completion tc ON tc.id = t.completion_id
-        WHERE t.id = ?`,
-      [taskId]
-    );
-  } else {
-    [rows] = await this.db.execute(
-      `SELECT t.id, t.name, t.description, t.due_dt, t.cookies,
-              COALESCE(tc.credited_cookies, 0) AS credited_cookies,
-              t.status, t.manager_id, t.assignee_id
-         FROM task t
-         LEFT JOIN task_completion tc ON tc.id = t.completion_id
-        WHERE t.name = ?
-        ORDER BY t.id DESC
-        LIMIT 1`,
-      [task.name]
-    );
-  }
+    let rows;
+    const taskId = this.taskIds.get(taskAlias);
+    if (taskId) {
+      [rows] = await this.db.execute(
+        `SELECT t.id, t.name, t.description, t.due_dt, t.cookies,
+                COALESCE(tc.credited_cookies, 0) AS credited_cookies,
+                t.status, t.manager_id, t.assignee_id
+           FROM task t
+           LEFT JOIN task_completion tc ON tc.id = t.completion_id
+          WHERE t.id = ?`,
+        [taskId]
+      );
+    } else {
+      [rows] = await this.db.execute(
+        `SELECT t.id, t.name, t.description, t.due_dt, t.cookies,
+                COALESCE(tc.credited_cookies, 0) AS credited_cookies,
+                t.status, t.manager_id, t.assignee_id
+           FROM task t
+           LEFT JOIN task_completion tc ON tc.id = t.completion_id
+          WHERE t.name = ?
+          ORDER BY t.id DESC
+          LIMIT 1`,
+        [task.name]
+      );
+    }
 
-  expect(rows).toHaveLength(1);
-  expect(rows[0].name).toBe(task.name);
-  expect(rows[0].description || "").toBe(task.description);
-  expect(rows[0].cookies).toBe(task.cookies);
-  if (task.creditedCookies !== null) {
-    expect(rows[0].credited_cookies).toBe(task.creditedCookies);
-  }
-  expect(rows[0].status).toBe(task.status);
-  expect(rows[0].assignee_id).toBe(expectedAssigneeId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].name).toBe(task.name);
+    expect(rows[0].description || "").toBe(task.description);
+    expect(rows[0].cookies).toBe(task.cookies);
+    if (task.creditedCookies !== null) {
+      expect(rows[0].credited_cookies).toBe(task.creditedCookies);
+    }
+    expect(rows[0].status).toBe(task.status);
+    expect(rows[0].assignee_id).toBe(expectedAssigneeId);
 
-  if (expectedManagerId !== null) {
-    expect(rows[0].manager_id).toBe(expectedManagerId);
-  }
+    if (expectedManagerId !== null) {
+      expect(rows[0].manager_id).toBe(expectedManagerId);
+    }
 
-  const expectedDue = task.resolvedDue || buildDueDate(task.dueRaw, task.dueTimeRaw);
-  if (expectedDue) {
-    expect(rows[0].due_dt).not.toBeNull();
-    const actualDue = new Date(rows[0].due_dt);
-    expect(actualDue.getFullYear()).toBe(expectedDue.getFullYear());
-    expect(actualDue.getMonth()).toBe(expectedDue.getMonth());
-    expect(actualDue.getDate()).toBe(expectedDue.getDate());
-    expect(actualDue.getHours()).toBe(expectedDue.getHours());
-    expect(actualDue.getMinutes()).toBe(expectedDue.getMinutes());
-  } else {
-    expect(rows[0].due_dt).toBeNull();
+    const expectedDue = task.resolvedDue || buildDueDate(task.dueRaw, task.dueTimeRaw);
+    if (expectedDue) {
+      expect(rows[0].due_dt).not.toBeNull();
+      const actualDue = new Date(rows[0].due_dt);
+      expect(actualDue.getFullYear()).toBe(expectedDue.getFullYear());
+      expect(actualDue.getMonth()).toBe(expectedDue.getMonth());
+      expect(actualDue.getDate()).toBe(expectedDue.getDate());
+      expect(actualDue.getHours()).toBe(expectedDue.getHours());
+      expect(actualDue.getMinutes()).toBe(expectedDue.getMinutes());
+    } else {
+      expect(rows[0].due_dt).toBeNull();
+    }
   }
 });
 
@@ -624,21 +635,25 @@ When("{string} sets task attribute {string} value to {string}", async function (
   }
 });
 
-Then("task {string} does not exist in Homekeeper", async function (taskAlias) {
-  const task = this.getTask(taskAlias);
-  let rows;
-  const taskId = this.taskIds.get(taskAlias);
-  if (taskId) {
-    [rows] = await this.db.execute("SELECT id FROM task WHERE id = ?", [taskId]);
-  } else {
-    const householdId = await resolveHouseholdId(this, task.householdAlias);
-    [rows] = await this.db.execute(
-      "SELECT id FROM task WHERE household_id = ? AND name = ?",
-      [householdId, task.name]
-    );
-  }
+Then("task(s) {string} do(es) not exist in Homekeeper", async function (aliasesCsv) {
+  for (const taskAlias of parseAliases(aliasesCsv)) {
+    const task = this.getTask(taskAlias);
+    let rows;
+    const taskId = this.taskIds.get(taskAlias);
+    if (taskId) {
+      [rows] = await this.db.execute("SELECT id FROM task WHERE id = ?", [taskId]);
+    } else if (task.householdAlias) {
+      const householdId = await resolveHouseholdId(this, task.householdAlias);
+      [rows] = await this.db.execute(
+        "SELECT id FROM task WHERE household_id = ? AND name = ?",
+        [householdId, task.name]
+      );
+    } else {
+      [rows] = await this.db.execute("SELECT id FROM task WHERE name = ?", [task.name]);
+    }
 
-  expect(rows).toHaveLength(0);
+    expect(rows).toHaveLength(0);
+  }
 });
 
 Then("the cookie total for {string} is {string}", async function (residentAlias, expectedTotal) {

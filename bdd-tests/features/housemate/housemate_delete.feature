@@ -25,10 +25,10 @@ Feature: Housemate deletion
   # --- Positive scenarios ---
 
   Scenario: Owner removes a housemate from the household and their open tasks become available
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
@@ -37,13 +37,13 @@ Feature: Housemate deletion
     Then message "Remove {Resident 3.name}?" is displayed
     When "Resident 1" clicks "Remove"
     Then message "{Resident 3.name} was removed from {Household 1.name}" is displayed
-    And housemate "Housemate 4" does not exist in Homekeeper
-    And task "Task 1a" exists in Homekeeper
+    And housemates "Housemate 4" do not exist in Homekeeper
+    And tasks "Task 1a" exist in Homekeeper
 
   Scenario: Owner cancels removing a housemate from the household
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
@@ -51,13 +51,13 @@ Feature: Housemate deletion
     And "Resident 1" clicks "Remove from household"
     Then message "Remove {Resident 3.name}?" is displayed
     When "Resident 1" clicks "Cancel"
-    Then housemate "Housemate 4" exists in Homekeeper
+    Then housemates "Housemate 4" exist in Homekeeper
 
   Scenario: Housemate leaves a household from settings and their open tasks become available
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/settings"
@@ -65,14 +65,15 @@ Feature: Housemate deletion
     Then message "Leave {Household 1.name}?" is displayed
     When "Resident 3" clicks "Leave household"
     Then "welcome" page is displayed
-    And housemate "Housemate 4" does not exist in Homekeeper
-    And task "Task 1a" exists in Homekeeper
+    And housemates "Housemate 4" do not exist in Homekeeper
+    And tasks "Task 1a" exist in Homekeeper
 
   # --- Negative scenarios ---
 
   Scenario: Owner cannot leave a household from settings
-    Given resident "Resident 1" exists
-    And household "Household 1" exists with housemates "Housemate 1"
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/settings"
@@ -80,20 +81,19 @@ Feature: Housemate deletion
     And message "The owner cannot leave the household. Hand over the owner role or delete the household first" is displayed
 
   Scenario: Non-owner housemate cannot remove another housemate
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
     And "Resident 2" is signed in
     And "Resident 2" selects "Household 1" in the household switcher
     When "Resident 2" navigates to "/people"
     Then button "Manage" is not displayed
-    And housemate "Housemate 4" exists in Homekeeper
+    And housemates "Housemate 4" exist in Homekeeper
 
   Scenario: Error message is shown when backend fails to remove a housemate
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     And backend returns server error when removing a housemate
@@ -103,4 +103,4 @@ Feature: Housemate deletion
     Then message "Remove {Resident 3.name}?" is displayed
     When "Resident 1" clicks "Remove"
     Then message "Something went wrong on our side. Please try again." is displayed
-    And housemate "Housemate 4" exists in Homekeeper
+    And housemates "Housemate 4" exist in Homekeeper

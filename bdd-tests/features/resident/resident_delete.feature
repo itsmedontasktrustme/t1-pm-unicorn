@@ -27,10 +27,9 @@ Feature: Resident deletion
   # --- Positive scenarios ---
 
   Scenario: Resident cancels deleting their account
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And household "Household 2" exists with housemates "Housemate 2"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 4, Housemate 2" exist
     And "Resident 3" is signed in
     When "Resident 3" navigates to "/settings"
     And "Resident 3" clicks "Delete account"
@@ -45,16 +44,14 @@ Feature: Resident deletion
     And button "Cancel" is displayed
     And button "Delete account" is displayed
     When "Resident 3" clicks "Cancel"
-    Then resident "Resident 3" exists in Homekeeper
-    And household "Household 1" exists in Homekeeper
-    And household "Household 2" exists in Homekeeper
+    Then residents "Resident 3" exist in Homekeeper
+    And households "Household 1, Household 2" exist in Homekeeper
 
   Scenario: Resident deletes their account, sole-member household is deleted, and open tasks become available
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And household "Household 2" exists with housemates "Housemate 2"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 4, Housemate 2" exist
+    And tasks "Task 1" exist
     And "Resident 3" is signed in
     When "Resident 3" navigates to "/settings"
     And "Resident 3" clicks "Delete account"
@@ -62,16 +59,16 @@ Feature: Resident deletion
     When "Resident 3" clicks "Delete account"
     Then "sign-in" page is displayed
     And resident "Resident 3" is anonymized in Homekeeper
-    And household "Household 1" exists in Homekeeper
-    And household "Household 2" does not exist in Homekeeper
-    And housemate "Housemate 4" does not exist in Homekeeper
-    And task "Task 1a" exists in Homekeeper
+    And households "Household 1" exist in Homekeeper
+    And households "Household 2" do not exist in Homekeeper
+    And housemates "Housemate 4" do not exist in Homekeeper
+    And tasks "Task 1a" exist in Homekeeper
 
   Scenario: Returning a DONE task whose assignee deleted their account makes it Available without an assignee
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 2" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 2" exist
     And "Resident 3" is signed in
     When "Resident 3" navigates to "/settings"
     And "Resident 3" clicks "Delete account"
@@ -88,15 +85,15 @@ Feature: Resident deletion
     And message "“{Task 2.name}” goes back to TO DO. Its cookies are no longer counted." is displayed
     When "Resident 1" clicks "Return task"
     Then message "Task returned" is displayed
-    And task "Task 2a" exists in Homekeeper
+    And tasks "Task 2a" exist in Homekeeper
     And task "Task 2a" is displayed in the task detail view for "Household 1"
 
   # --- Negative scenarios ---
 
   Scenario: Owner of a household with other housemates cannot delete their account
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/settings"
     And "Resident 1" clicks "Delete account"
@@ -106,5 +103,5 @@ Feature: Resident deletion
     And button "Close" is displayed
     And button "Delete account" is not displayed
     When "Resident 1" clicks "Close"
-    Then resident "Resident 1" exists in Homekeeper
-    And household "Household 1" exists in Homekeeper
+    Then residents "Resident 1" exist in Homekeeper
+    And households "Household 1" exist in Homekeeper

@@ -31,11 +31,10 @@ Feature: Task assignment
   # --- Positive scenarios ---
 
   Scenario: Assign dialog is displayed when a manager clicks Assign
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -47,11 +46,10 @@ Feature: Task assignment
 
   @TC-F-US7-01 @TC-F-US7-02
   Scenario Outline: Manager assigns an available task
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -60,7 +58,7 @@ Feature: Task assignment
     And "Resident 1" selects "<assignee>" as assignee
     And "Resident 1" clicks "Assign to <target>"
     Then message "<toast>" is displayed
-    And task "<result>" exists in Homekeeper
+    And tasks "<result>" exist in Homekeeper
     And task "<result>" is displayed in the task list for "Household 1"
 
     Examples:
@@ -70,10 +68,10 @@ Feature: Task assignment
 
   @TC-F-US7-03
   Scenario: Housemate sees a newly assigned task in their Mine filter
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -90,11 +88,10 @@ Feature: Task assignment
     Then task "Task 1a" is displayed in the task list for "Household 1"
 
   Scenario: Reassign dialog keeps confirm disabled for current assignee and warns when switching
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 2" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 2" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -109,11 +106,10 @@ Feature: Task assignment
 
   @TC-F-US7-04 @TC-F-US7-06 @TC-F-US7-07
   Scenario Outline: Manager reassigns an assigned task
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "<initial>" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "<initial>" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -122,7 +118,7 @@ Feature: Task assignment
     And "Resident 1" selects "<assignee>" as assignee
     And "Resident 1" clicks "Assign to <target>"
     Then message "<toast>" is displayed
-    And task "<result>" exists in Homekeeper
+    And tasks "<result>" exist in Homekeeper
     And task "<result>" is displayed in the task list for "Household 1"
 
     Examples:
@@ -133,11 +129,10 @@ Feature: Task assignment
 
   @TC-F-US7-05 @TC-US7-05
   Scenario: Reassignment moves the task between housemates' Mine filters
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 2" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 2" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -157,10 +152,10 @@ Feature: Task assignment
     Then task "Task 2a" is displayed in the task list for "Household 1"
 
   Scenario: Manager cancels assigning a task
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -168,16 +163,15 @@ Feature: Task assignment
     And "Resident 1" clicks "Assign"
     Then message "Assign task" is displayed
     When "Resident 1" clicks "Cancel"
-    Then task "Task 1" exists in Homekeeper
+    Then tasks "Task 1" exist in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
 
   @TC-F-US7-08
   Scenario: Reassigned task keeps its saved assignment and original details after reload
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 2" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 2" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -186,14 +180,13 @@ Feature: Task assignment
     And "Resident 1" selects "Resident 3" as assignee
     And "Resident 1" clicks "Assign to {Resident 3.target}"
     And reloads the page
-    Then task "Task 2a" exists in Homekeeper
+    Then tasks "Task 2a" exist in Homekeeper
     And task "Task 2a" is displayed in the task list for "Household 1"
   Scenario: Another manager assigns and reassigns a task created by someone else
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 2" is signed in
     And "Resident 2" selects "Household 1" in the household switcher
     When "Resident 2" navigates to "/tasks"
@@ -202,63 +195,60 @@ Feature: Task assignment
     And "Resident 2" selects "Resident 2" as assignee
     And "Resident 2" clicks "Assign to me"
     Then message "Assigned to you" is displayed
-    And task "Task 1a" exists in Homekeeper
+    And tasks "Task 1a" exist in Homekeeper
     When "Resident 2" clicks "Reassign"
     And "Resident 2" selects "Resident 1" as assignee
     And "Resident 2" clicks "Assign to {Resident 1.target}"
     Then message "Assigned to Petr Novák" is displayed
-    And task "Task 1b" exists in Homekeeper
+    And tasks "Task 1b" exist in Homekeeper
 
   # --- Negative scenarios ---
 
   @TC-US7-01
   Scenario: Manager cannot assign a completed task
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 4" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 4" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks?filter=done"
     And "Resident 1" opens task "Task 4"
     Then button "Assign" is not displayed
     And button "Reassign" is not displayed
-    And task "Task 4" exists in Homekeeper
+    And tasks "Task 4" exist in Homekeeper
 
   @TC-US7-07
   Scenario: Housemate without the manager role cannot assign an available task
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
     And "Resident 3" opens task "Task 1"
     Then button "Assign" is not displayed
-    And task "Task 1" exists in Homekeeper
+    And tasks "Task 1" exist in Homekeeper
 
   Scenario: Housemate without the manager role cannot reassign an assigned task
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 2" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 2" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
     And "Resident 3" opens task "Task 2"
     Then button "Reassign" is not displayed
-    And task "Task 2" exists in Homekeeper
+    And tasks "Task 2" exist in Homekeeper
 
   @TC-US7-02
   Scenario: Resident from another household is not offered as an assignee
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And household "Household 2" exists with housemates "Housemate 2"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 4, Housemate 2" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -269,10 +259,10 @@ Feature: Task assignment
 
   @TC-US7-03
   Scenario: Manager sees an error when assigning a task to a concurrently removed housemate
-    Given resident "Resident 1" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 4"
-    And a task "Task 1" exists
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"
@@ -282,14 +272,13 @@ Feature: Task assignment
     And "Resident 1" selects "Resident 3" as assignee
     And "Resident 1" clicks "Assign to {Resident 3.target}"
     Then message "A task can only be assigned to a housemate of this household" is displayed
-    And task "Task 1" exists in Homekeeper
+    And tasks "Task 1" exist in Homekeeper
 
   Scenario: Manager sees an error when reassigning a task concurrently marked as done
-    Given resident "Resident 1" exists
-    And resident "Resident 2" exists
-    And resident "Resident 3" exists
-    And household "Household 1" exists with housemates "Housemate 1, Housemate 3, Housemate 4"
-    And a task "Task 2" exists
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 2" exist
     And "Resident 1" is signed in
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks"

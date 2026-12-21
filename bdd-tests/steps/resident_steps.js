@@ -62,34 +62,45 @@ Given("user is on the sign-in page", async function () {
 
 // --- Scenario: New resident signs into Homekeeper for the first time ---
 
-Given("resident {string} does not exist", async function (alias) {
-  const account = this.getAccount(alias);
-  account.residentExists = false;
-  this.currentAccount = account;
-  await this.db.execute(
-    "DELETE FROM resident WHERE auth_user_id = ? OR email = ?",
-    [account.sub, account.email]
-  );
+function parseAliases(csv) {
+  return csv
+    .split(",")
+    .map((alias) => alias.trim())
+    .filter(Boolean);
+}
+
+Given("resident(s) {string} do(es) not exist", async function (aliasesCsv) {
+  for (const alias of parseAliases(aliasesCsv)) {
+    const account = this.getAccount(alias);
+    account.residentExists = false;
+    this.currentAccount = account;
+    await this.db.execute(
+      "DELETE FROM resident WHERE auth_user_id = ? OR email = ?",
+      [account.sub, account.email]
+    );
+  }
 });
 
-Given("resident {string} exists", async function (alias) {
-  const account = this.getAccount(alias);
-  account.residentExists = true;
-  this.currentAccount = account;
-  const dbName = account.name || account.alternativeName;
-  await this.db.execute(
-    `INSERT INTO resident (auth_user_id, name, email)
-     VALUES (?, ?, ?)
-     ON DUPLICATE KEY UPDATE name = VALUES(name), email = VALUES(email)`,
-    [account.sub, dbName, account.email]
-  );
+Given("resident(s) {string} exist(s)", async function (aliasesCsv) {
+  for (const alias of parseAliases(aliasesCsv)) {
+    const account = this.getAccount(alias);
+    account.residentExists = true;
+    this.currentAccount = account;
+    const dbName = account.name || account.alternativeName;
+    await this.db.execute(
+      `INSERT INTO resident (auth_user_id, name, email)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE name = VALUES(name), email = VALUES(email)`,
+      [account.sub, dbName, account.email]
+    );
 
-  const [rows] = await this.db.execute(
-    "SELECT id FROM resident WHERE auth_user_id = ?",
-    [account.sub]
-  );
-  await this.db.execute("DELETE FROM housemate WHERE resident_id = ?", [rows[0].id]);
-  this.residentIds.set(alias, rows[0].id);
+    const [rows] = await this.db.execute(
+      "SELECT id FROM resident WHERE auth_user_id = ?",
+      [account.sub]
+    );
+    await this.db.execute("DELETE FROM housemate WHERE resident_id = ?", [rows[0].id]);
+    this.residentIds.set(alias, rows[0].id);
+  }
 });
 
 Given("Google profile for {string} has updated name {string}", function (alias, updatedName) {
@@ -184,29 +195,33 @@ Then("{string} page is displayed for resident {string}", async function (pageNam
   }
 });
 
-Then("resident {string} exists in Homekeeper", async function (alias) {
-  const account = this.getAccount(alias);
-  const expectedName = account.name || account.alternativeName;
+Then("resident(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) {
+  for (const alias of parseAliases(aliasesCsv)) {
+    const account = this.getAccount(alias);
+    const expectedName = account.name || account.alternativeName;
 
-  const [rows] = await this.db.execute(
-    "SELECT id, auth_user_id, name, email FROM resident WHERE auth_user_id = ?",
-    [account.sub]
-  );
+    const [rows] = await this.db.execute(
+      "SELECT id, auth_user_id, name, email FROM resident WHERE auth_user_id = ?",
+      [account.sub]
+    );
 
-  expect(rows).toHaveLength(1);
-  expect(rows[0].name).toBe(expectedName);
-  expect(rows[0].email).toBe(account.email);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].name).toBe(expectedName);
+    expect(rows[0].email).toBe(account.email);
+  }
 });
 
-Then("resident {string} does not exist in Homekeeper", async function (alias) {
-  const account = this.getAccount(alias);
+Then("resident(s) {string} do(es) not exist in Homekeeper", async function (aliasesCsv) {
+  for (const alias of parseAliases(aliasesCsv)) {
+    const account = this.getAccount(alias);
 
-  const [rows] = await this.db.execute(
-    "SELECT id FROM resident WHERE auth_user_id = ? OR email = ?",
-    [account.sub, account.email]
-  );
+    const [rows] = await this.db.execute(
+      "SELECT id FROM resident WHERE auth_user_id = ? OR email = ?",
+      [account.sub, account.email]
+    );
 
-  expect(rows).toHaveLength(0);
+    expect(rows).toHaveLength(0);
+  }
 });
 
 Then("resident {string} is created with alternative name", async function (alias) {

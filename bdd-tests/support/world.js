@@ -108,11 +108,13 @@ class HomekeeperWorld extends World {
           ? this.accounts.get(alias)
           : this.households.has(alias)
             ? this.households.get(alias)
-            : this.invitations.has(alias)
-              ? this.invitations.get(alias)
-              : this.tasks.has(alias)
-                ? this.tasks.get(alias)
-                : null;
+            : this.housemates.has(alias)
+              ? this.housemates.get(alias)
+              : this.invitations.has(alias)
+                ? this.invitations.get(alias)
+                : this.tasks.has(alias)
+                  ? this.tasks.get(alias)
+                  : null;
         if (!source) {
           throw new Error(`Unknown alias "${alias}". Define it in Background.`);
         }
