@@ -17,11 +17,11 @@ Feature: Resident deletion
       | Housemate 3 | Household 1 | Resident 2 | manager        |
       | Housemate 4 | Household 1 | Resident 3 |                |
     And the following tasks:
-      | alias   | household   | name             | description          | manager    | assignee   | cookies | credited cookies | due date | due time | status    |
-      | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 3 |       5 |                  |          |          | Assigned  |
-      | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 1 |            |       5 |                  |          |          | Available |
-      | Task 2  | Household 1 | Take out rubbish | Empty the bins       | Resident 1 | Resident 3 |       5 |                5 |      +1d |    20:00 | Done      |
-      | Task 2a | Household 1 | Take out rubbish | Empty the bins       | Resident 1 |            |       5 |                0 |      +1d |    20:00 | Available |
+      | alias   | household   | name             | description          | assignee   | cookies | credited cookies | due date | due time | status    |
+      | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 3 |       5 |                  |          |          | Assigned  |
+      | Task 1a | Household 1 | Water the plants | Water all the plants |            |       5 |                  |          |          | Available |
+      | Task 2  | Household 1 | Take out rubbish | Empty the bins       | Resident 3 |       5 |                5 |      +1d |    20:00 | Done      |
+      | Task 2a | Household 1 | Take out rubbish | Empty the bins       |            |       5 |                0 |      +1d |    20:00 | Available |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -38,7 +38,7 @@ Feature: Resident deletion
     And message "{Household 2.name}" is displayed
     And message "You’ll leave" is displayed
     And message "{Household 1.name}" is displayed
-    And message "Tasks assigned to you there go back to TO DO without an assignee." is displayed
+    And message "Tasks assigned to you there become Available again." is displayed
     And message "Your completed tasks and cookies stay in their history under your nickname." is displayed
     And message "Your name and e-mail are deleted." is displayed
     And button "Cancel" is displayed

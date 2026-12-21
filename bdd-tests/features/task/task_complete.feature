@@ -2,10 +2,10 @@ Feature: Task completion
 
   Background:
     Given the following Google accounts:
-      | alias      | name          | target | email                      |
-      | Resident 1 | Petr Novák    | Petr   | peter.newman@homekeeper.ci |
-      | Resident 2 | Jana Nováková | Jana   | jane.newman@homekeeper.ci  |
-      | Resident 3 | Tomáš Novák   | Tomáš  | tom.newman@homekeeper.ci   |
+      | alias      | name          | nickname | email                      |
+      | Resident 1 | Petr Novák    | Petr     | peter.newman@homekeeper.ci |
+      | Resident 2 | Jana Nováková | Jana     | jane.newman@homekeeper.ci  |
+      | Resident 3 | Tomáš Novák   | Tomáš    | tom.newman@homekeeper.ci   |
     And the following households:
       | alias       | name     | description  |
       | Household 1 | Novákovi | Family house |
@@ -15,24 +15,24 @@ Feature: Task completion
       | Housemate 3 | Household 1 | Resident 2 | manager        |
       | Housemate 4 | Household 1 | Resident 3 |                |
     And the following tasks:
-      | alias   | household   | name             | description          | manager    | assignee   | cookies | credited cookies | due date | due time | status    |
-      | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 3 |       5 |                  |      +1d |    20:00 | Assigned  |
-      | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 3 |       5 |                5 |      +1d |    20:00 | Done      |
-      | Task 2  | Household 1 | Clean the table  | Wipe after dinner    | Resident 1 | Resident 3 |       5 |                  |      -1d |    08:00 | Assigned  |
-      | Task 2a | Household 1 | Clean the table  | Wipe after dinner    | Resident 1 | Resident 3 |       5 |                0 |      -1d |    08:00 | Done      |
-      | Task 3  | Household 1 | Sweep the hall   | Sweep the floor      | Resident 1 |            |       5 |                  |          |          | Available |
-      | Task 4  | Household 1 | Take out rubbish | Empty the bins       | Resident 1 | Resident 3 |       5 |                5 |      +1d |    20:00 | Done      |
-      | Task 4a | Household 1 | Take out rubbish | Empty the bins       | Resident 1 | Resident 3 |       5 |                0 |      +1d |    20:00 | Assigned  |
-      | Task 5  | Household 1 | Vacuum the floor | Vacuum living room   | Resident 1 | Resident 3 |      10 |               10 |      +1d |    20:00 | Done      |
+      | alias   | household   | name             | description          | assignee   | cookies | credited cookies | due date | due time | status    |
+      | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 3 |       5 |                  |      +1d |    20:00 | Assigned  |
+      | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 3 |       5 |                5 |      +1d |    20:00 | Done      |
+      | Task 2  | Household 1 | Clean the table  | Wipe after dinner    | Resident 3 |       5 |                  |      -1d |    08:00 | Assigned  |
+      | Task 2a | Household 1 | Clean the table  | Wipe after dinner    | Resident 3 |       5 |                0 |      -1d |    08:00 | Done      |
+      | Task 3  | Household 1 | Sweep the hall   | Sweep the floor      |            |       5 |                  |          |          | Available |
+      | Task 4  | Household 1 | Take out rubbish | Empty the bins       | Resident 3 |       5 |                5 |      +1d |    20:00 | Done      |
+      | Task 4a | Household 1 | Take out rubbish | Empty the bins       | Resident 3 |       5 |                0 |      +1d |    20:00 | Assigned  |
+      | Task 5  | Household 1 | Vacuum the floor | Vacuum living room   | Resident 3 |      10 |               10 |      +1d |    20:00 | Done      |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
 
   Scenario Outline: Resident completes a task
     Given the following tasks:
-      | alias     | household   | name             | description          | manager    | assignee   | cookies | credited cookies | due date  | due time  | status   |
-      | Task 100  | Household 1 | Water the plants | Water all the plants | Resident 1 | <assignee> |       5 |                  | <dueDate> | <dueTime> | Assigned |
-      | Task 100a | Household 1 | Water the plants | Water all the plants | Resident 1 | <assignee> |       5 | <credited>       | <dueDate> | <dueTime> | Done     |
+      | alias     | household   | name             | description          | assignee   | cookies | credited cookies | due date  | due time  | status   |
+      | Task 100  | Household 1 | Water the plants | Water all the plants | <assignee> |       5 |                  | <dueDate> | <dueTime> | Assigned |
+      | Task 100a | Household 1 | Water the plants | Water all the plants | <assignee> |       5 | <credited>       | <dueDate> | <dueTime> | Done     |
     And residents "Resident 1, Resident 3" exist
     And households "Household 1" exist
     And housemates "Housemate 1, Housemate 4" exist
@@ -117,7 +117,7 @@ Feature: Task completion
     And "Resident 1" opens task "Task 4"
     And "Resident 1" clicks "Return task"
     Then message "Return this task?" is displayed
-    And message "“{Task 4.name}” goes back to TO DO and stays with {Resident 3.name}. Its cookies are no longer counted." is displayed
+    And message "“{Task 4.name}” goes back to TO DO and stays with {Resident 3.nickname}. Its cookies are no longer counted." is displayed
     And button "Cancel" is displayed
     And button "Return task" is displayed
     When "Resident 1" clicks "Cancel"
@@ -152,9 +152,9 @@ Feature: Task completion
 
   Scenario Outline: Only the latest completion determines the cookie award
     Given the following tasks:
-      | alias     | household   | name             | description    | manager    | assignee   | cookies | credited cookies | due date  | due time  | status |
-      | Task 200  | Household 1 | Take out rubbish | Empty the bins | Resident 1 | Resident 3 |       5 |                5 | <dueDate> | <dueTime> | Done   |
-      | Task 200a | Household 1 | Take out rubbish | Empty the bins | Resident 1 | Resident 3 |       5 | <credited>       | <dueDate> | <dueTime> | Done   |
+      | alias     | household   | name             | description    | assignee   | cookies | credited cookies | due date  | due time  | status |
+      | Task 200  | Household 1 | Take out rubbish | Empty the bins | Resident 3 |       5 |                5 | <dueDate> | <dueTime> | Done   |
+      | Task 200a | Household 1 | Take out rubbish | Empty the bins | Resident 3 |       5 | <credited>       | <dueDate> | <dueTime> | Done   |
     And residents "Resident 1, Resident 3" exist
     And households "Household 1" exist
     And housemates "Housemate 1, Housemate 4" exist

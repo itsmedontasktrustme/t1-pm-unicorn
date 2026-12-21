@@ -16,10 +16,12 @@ Feature: Invitation
       | Housemate 2 | Household 2 | Resident 2 | owner, manager |
       | Housemate 3 | Household 1 | Resident 2 | manager        |
       | Housemate 4 | Household 1 | Resident 3 |                |
+      | Housemate 5 | Household 2 | Resident 1 | owner, manager |
     And the following invitations:
       | alias        | household   | code         | valid_until |
       | Invitation 1 | Household 1 | ABCD-EFGH-IJ |         +7d |
       | Invitation 2 | Household 1 | HK-4F9Q-2B   |         -1d |
+      | Invitation 3 | Household 2 | HK-9X3L-8M   |         +7d |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -35,7 +37,7 @@ Feature: Invitation
     And "Resident 1" clicks "Create invitation"
     Then message "Invitation ready" is displayed
     And button "Copy code" is displayed
-    And an invitation exists for "Household 1" valid for 7 days
+    And invitations "Invitation 1" exist in Homekeeper
 
   Scenario: Creating a new invitation replaces the previous code
     Given residents "Resident 1" exist
@@ -50,7 +52,7 @@ Feature: Invitation
     When "Resident 1" clicks "Create invitation"
     Then message "Invitation ready" is displayed
     And the previous invitation code for "Household 1" is replaced by a new valid code
-    And an invitation exists for "Household 1" valid for 7 days
+    And invitations "Invitation 1" exist in Homekeeper
 
   Scenario: Owner creates a new invitation when the previous one has expired
     Given residents "Resident 1" exist
@@ -64,7 +66,25 @@ Feature: Invitation
     When "Resident 1" clicks "Invite resident"
     And "Resident 1" clicks "Create invitation"
     Then message "Invitation ready" is displayed
-    And an invitation exists for "Household 1" valid for 7 days
+    And invitations "Invitation 1" exist in Homekeeper
+
+  Scenario: Owner of two households creates independent invitations for each household
+    Given residents "Resident 1" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 5" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/people"
+    And "Resident 1" clicks "Invite resident"
+    And "Resident 1" clicks "Create invitation"
+    Then message "Invitation ready" is displayed
+    And invitations "Invitation 1" exist in Homekeeper
+    When "Resident 1" clicks "Done"
+    And "Resident 1" selects "Household 2" in the household switcher
+    And "Resident 1" clicks "Invite resident"
+    And "Resident 1" clicks "Create invitation"
+    Then message "Invitation ready" is displayed
+    And invitations "Invitation 1, Invitation 3" exist in Homekeeper
 
   Scenario: Owner cancels invitation creation
     Given residents "Resident 1" exist

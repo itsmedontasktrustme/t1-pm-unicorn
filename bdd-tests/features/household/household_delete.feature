@@ -20,8 +20,8 @@ Feature: Household deletion
       | alias        | household   | code       | valid_until |
       | Invitation 1 | Household 1 | HK-7K2M-5P |         +7d |
     And the following tasks:
-      | alias  | household   | name             | description          | manager    | assignee   | cookies | status   |
-      | Task 1 | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 3 |       5 | Assigned |
+      | alias  | household   | name             | description          | assignee   | cookies | status   |
+      | Task 1 | Household 1 | Water the plants | Water all the plants | Resident 3 |       5 | Assigned |
     And user is on the sign-in page
 
   # --- Positive scenarios ---

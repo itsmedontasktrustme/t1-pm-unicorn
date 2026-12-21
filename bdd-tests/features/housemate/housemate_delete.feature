@@ -2,10 +2,10 @@ Feature: Housemate deletion
 
   Background:
     Given the following Google accounts:
-      | alias      | name          | email                      |
-      | Resident 1 | Petr Novák    | peter.newman@homekeeper.ci |
-      | Resident 2 | Jana Nováková | jane.newman@homekeeper.ci  |
-      | Resident 3 | Tomáš Novák   | tom.newman@homekeeper.ci   |
+      | alias      | name          | nickname | email                      |
+      | Resident 1 | Petr Novák    | Petr     | peter.newman@homekeeper.ci |
+      | Resident 2 | Jana Nováková | Jana     | jane.newman@homekeeper.ci  |
+      | Resident 3 | Tomáš Novák   | Tomáš    | tom.newman@homekeeper.ci   |
     And the following households:
       | alias       | name          | description  |
       | Household 1 | Novákovi      | Family house |
@@ -17,9 +17,9 @@ Feature: Housemate deletion
       | Housemate 3 | Household 1 | Resident 2 | manager        |
       | Housemate 4 | Household 1 | Resident 3 |                |
     And the following tasks:
-      | alias   | household   | name             | description          | manager    | assignee   | cookies | status    |
-      | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 3 |       5 | Assigned  |
-      | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 1 |            |       5 | Available |
+      | alias   | household   | name             | description          | assignee   | cookies | status    |
+      | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 3 |       5 | Assigned  |
+      | Task 1a | Household 1 | Water the plants | Water all the plants |            |       5 | Available |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -34,9 +34,9 @@ Feature: Housemate deletion
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 3"
     And "Resident 1" clicks "Remove from household"
-    Then message "Remove {Resident 3.name}?" is displayed
+    Then message "Remove {Resident 3.nickname}?" is displayed
     When "Resident 1" clicks "Remove"
-    Then message "{Resident 3.name} was removed from {Household 1.name}" is displayed
+    Then message "{Resident 3.nickname} was removed from {Household 1.name}" is displayed
     And housemates "Housemate 4" do not exist in Homekeeper
     And tasks "Task 1a" exist in Homekeeper
 
@@ -49,7 +49,7 @@ Feature: Housemate deletion
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 3"
     And "Resident 1" clicks "Remove from household"
-    Then message "Remove {Resident 3.name}?" is displayed
+    Then message "Remove {Resident 3.nickname}?" is displayed
     When "Resident 1" clicks "Cancel"
     Then housemates "Housemate 4" exist in Homekeeper
 
@@ -100,7 +100,7 @@ Feature: Housemate deletion
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 3"
     And "Resident 1" clicks "Remove from household"
-    Then message "Remove {Resident 3.name}?" is displayed
+    Then message "Remove {Resident 3.nickname}?" is displayed
     When "Resident 1" clicks "Remove"
     Then message "Something went wrong on our side. Please try again." is displayed
     And housemates "Housemate 4" exist in Homekeeper

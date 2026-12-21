@@ -5,10 +5,10 @@ Feature: Task editing
       | name            | value                                                                                                 |
       | tooLongTaskName | Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
     And the following Google accounts:
-      | alias      | name          | target | email                      |
-      | Resident 1 | Petr Novák    | Petr   | peter.newman@homekeeper.ci |
-      | Resident 2 | Jana Nováková | Jana   | jane.newman@homekeeper.ci  |
-      | Resident 3 | Tomáš Novák   | Tomáš  | tom.newman@homekeeper.ci   |
+      | alias      | name          | nickname | email                      |
+      | Resident 1 | Petr Novák    | Petr     | peter.newman@homekeeper.ci |
+      | Resident 2 | Jana Nováková | Jana     | jane.newman@homekeeper.ci  |
+      | Resident 3 | Tomáš Novák   | Tomáš    | tom.newman@homekeeper.ci   |
     And the following households:
       | alias       | name     | description  |
       | Household 1 | Novákovi | Family house |
@@ -19,34 +19,34 @@ Feature: Task editing
       | Housemate 3a | Household 1 | Resident 2 |                |
       | Housemate 4  | Household 1 | Resident 3 |                |
     And the following tasks:
-      | alias   | household   | name              | description                | manager    | assignee   | due date | due time | cookies | status    |
-      | Task 1  | Household 1 | Tidy up           | Tidy the table             | Resident 1 |            |          |          |       5 | Available |
-      | Task 1a | Household 1 | Clean the kitchen | Tidy the table             | Resident 1 |            |          |          |       5 | Available |
-      | Task 1b | Household 1 | Tidy up           | Clean the worktop and sink | Resident 1 |            |          |          |       5 | Available |
-      | Task 1c | Household 1 | Tidy up           |                            | Resident 1 |            |          |          |       5 | Available |
-      | Task 1d | Household 1 | Tidy up           | Tidy the table             | Resident 1 |            |      +1d |    20:00 |       5 | Available |
-      | Task 1e | Household 1 | Tidy up           | Tidy the table             | Resident 1 |            |          |          |       1 | Available |
-      | Task 1f | Household 1 | Tidy up           | Tidy the table             | Resident 1 |            |          |          |     100 | Available |
-      | Task 2  | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |          |          |       5 | Assigned  |
-      | Task 2a | Household 1 | Clean the kitchen | Tidy the table             | Resident 1 | Resident 3 |          |          |       5 | Assigned  |
-      | Task 2b | Household 1 | Tidy up           | Clean the worktop and sink | Resident 1 | Resident 3 |          |          |       5 | Assigned  |
-      | Task 2c | Household 1 | Tidy up           |                            | Resident 1 | Resident 3 |          |          |       5 | Assigned  |
-      | Task 2d | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |      +1d |    20:00 |       5 | Assigned  |
-      | Task 2e | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |          |          |       1 | Assigned  |
-      | Task 2f | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |          |          |     100 | Assigned  |
-      | Task 3  | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |      +5d |    18:00 |       5 | Assigned  |
-      | Task 3a | Household 1 | Clean the kitchen | Tidy the table             | Resident 1 | Resident 3 |      +5d |    18:00 |       5 | Assigned  |
-      | Task 3b | Household 1 | Tidy up           | Clean the worktop and sink | Resident 1 | Resident 3 |      +5d |    18:00 |       5 | Assigned  |
-      | Task 3c | Household 1 | Tidy up           |                            | Resident 1 | Resident 3 |      +5d |    18:00 |       5 | Assigned  |
-      | Task 3d | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |      +1d |    18:00 |       5 | Assigned  |
-      | Task 3e | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |    +365d |    18:00 |       5 | Assigned  |
-      | Task 3f | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |          |          |       5 | Assigned  |
-      | Task 3g | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |      +5d |    23:59 |       5 | Assigned  |
-      | Task 3h | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |      +5d |    00:00 |       5 | Assigned  |
-      | Task 3i | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |      +5d |    18:00 |       1 | Assigned  |
-      | Task 3j | Household 1 | Tidy up           | Tidy the table             | Resident 1 | Resident 3 |      +5d |    18:00 |     100 | Assigned  |
-      | Task 4  | Household 1 | Sort recycling    | Sort the paper             | Resident 2 | Resident 3 |          |          |       5 | Assigned  |
-      | Task 5  | Household 1 | Sweep the hall    | Sweep the floor            | Resident 1 | Resident 3 |          |          |       2 | Done      |
+      | alias   | household   | name              | description                | assignee   | due date | due time | cookies | status    |
+      | Task 1  | Household 1 | Tidy up           | Tidy the table             |            |          |          |       5 | Available |
+      | Task 1a | Household 1 | Clean the kitchen | Tidy the table             |            |          |          |       5 | Available |
+      | Task 1b | Household 1 | Tidy up           | Clean the worktop and sink |            |          |          |       5 | Available |
+      | Task 1c | Household 1 | Tidy up           |                            |            |          |          |       5 | Available |
+      | Task 1d | Household 1 | Tidy up           | Tidy the table             |            |      +1d |    20:00 |       5 | Available |
+      | Task 1e | Household 1 | Tidy up           | Tidy the table             |            |          |          |       1 | Available |
+      | Task 1f | Household 1 | Tidy up           | Tidy the table             |            |          |          |     100 | Available |
+      | Task 2  | Household 1 | Tidy up           | Tidy the table             | Resident 3 |          |          |       5 | Assigned  |
+      | Task 2a | Household 1 | Clean the kitchen | Tidy the table             | Resident 3 |          |          |       5 | Assigned  |
+      | Task 2b | Household 1 | Tidy up           | Clean the worktop and sink | Resident 3 |          |          |       5 | Assigned  |
+      | Task 2c | Household 1 | Tidy up           |                            | Resident 3 |          |          |       5 | Assigned  |
+      | Task 2d | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +1d |    20:00 |       5 | Assigned  |
+      | Task 2e | Household 1 | Tidy up           | Tidy the table             | Resident 3 |          |          |       1 | Assigned  |
+      | Task 2f | Household 1 | Tidy up           | Tidy the table             | Resident 3 |          |          |     100 | Assigned  |
+      | Task 3  | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +5d |    18:00 |       5 | Assigned  |
+      | Task 3a | Household 1 | Clean the kitchen | Tidy the table             | Resident 3 |      +5d |    18:00 |       5 | Assigned  |
+      | Task 3b | Household 1 | Tidy up           | Clean the worktop and sink | Resident 3 |      +5d |    18:00 |       5 | Assigned  |
+      | Task 3c | Household 1 | Tidy up           |                            | Resident 3 |      +5d |    18:00 |       5 | Assigned  |
+      | Task 3d | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +1d |    18:00 |       5 | Assigned  |
+      | Task 3e | Household 1 | Tidy up           | Tidy the table             | Resident 3 |    +365d |    18:00 |       5 | Assigned  |
+      | Task 3f | Household 1 | Tidy up           | Tidy the table             | Resident 3 |          |          |       5 | Assigned  |
+      | Task 3g | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +5d |    23:59 |       5 | Assigned  |
+      | Task 3h | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +5d |    00:00 |       5 | Assigned  |
+      | Task 3i | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +5d |    18:00 |       1 | Assigned  |
+      | Task 3j | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +5d |    18:00 |     100 | Assigned  |
+      | Task 4  | Household 1 | Sort recycling    | Sort the paper             | Resident 3 |          |          |       5 | Assigned  |
+      | Task 5  | Household 1 | Sweep the hall    | Sweep the floor            | Resident 3 |          |          |       2 | Done      |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -136,7 +136,7 @@ Feature: Task editing
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 2"
     And "Resident 1" clicks "Remove manager role"
-    Then message "Jana Nováková is no longer a manager" is displayed
+    Then message "{Resident 2.nickname} is no longer a manager" is displayed
     And housemates "Housemate 3a" exist in Homekeeper
     And tasks "Task 4" exist in Homekeeper
 

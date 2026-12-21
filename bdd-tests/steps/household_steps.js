@@ -110,17 +110,29 @@ When("{string} submits household {string}", async function (residentAlias, house
 Then("household(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) {
   for (const householdAlias of parseAliases(aliasesCsv)) {
     const household = this.getHousehold(householdAlias);
+    const storedId = this.householdIds.get(householdAlias);
 
-    const [rows] = await this.db.execute(
-      "SELECT id, name, description FROM household WHERE name = ? ORDER BY id DESC",
-      [household.name]
-    );
+    let matchedRow = null;
+    await expect
+      .poll(async () => {
+        const [rows] = storedId
+          ? await this.db.execute(
+              "SELECT id, name, description FROM household WHERE id = ?",
+              [storedId]
+            )
+          : await this.db.execute(
+              "SELECT id, name, description FROM household WHERE name = ? AND COALESCE(description, '') = ? ORDER BY id DESC LIMIT 1",
+              [household.name, household.description]
+            );
+        matchedRow = rows[0] || null;
+        return Boolean(matchedRow);
+      })
+      .toBe(true);
 
-    expect(rows.length, `Expected household "${household.name}" to exist`).toBeGreaterThanOrEqual(1);
-    expect(rows[0].name).toBe(household.name);
-    expect(rows[0].description || "").toBe(household.description);
+    expect(matchedRow.name).toBe(household.name);
+    expect(matchedRow.description || "").toBe(household.description);
 
-    this.householdIds.set(householdAlias, rows[0].id);
+    this.householdIds.set(householdAlias, matchedRow.id);
   }
 });
 
@@ -144,49 +156,6 @@ Then("household(s) {string} do(es) not exist in Homekeeper", async function (ali
     expect(rows).toHaveLength(0);
   }
 });
-
-Then(
-  "resident {string} is a member of {string} with roles {string}",
-  async function (residentAlias, householdAlias, expectedRolesCsv) {
-    const account = this.getAccount(residentAlias);
-    const household = this.getHousehold(householdAlias);
-    const expectedRoles = expectedRolesCsv
-      .split(",")
-      .map((role) => role.trim())
-      .filter(Boolean)
-      .sort();
-
-    const [residentRows] = await this.db.execute(
-      "SELECT id FROM resident WHERE auth_user_id = ?",
-      [account.sub]
-    );
-    expect(residentRows).toHaveLength(1);
-    const residentId = residentRows[0].id;
-
-    let householdId = this.householdIds.get(householdAlias);
-    if (!householdId) {
-      const [hhRows] = await this.db.execute(
-        "SELECT id FROM household WHERE name = ? ORDER BY id DESC LIMIT 1",
-        [household.name]
-      );
-      expect(hhRows).toHaveLength(1);
-      householdId = hhRows[0].id;
-    }
-
-    const [housemateRows] = await this.db.execute(
-      "SELECT id FROM housemate WHERE household_id = ? AND resident_id = ?",
-      [householdId, residentId]
-    );
-    expect(housemateRows).toHaveLength(1);
-
-    const [roleRows] = await this.db.execute(
-      "SELECT role FROM housemate_role WHERE housemate_id = ?",
-      [housemateRows[0].id]
-    );
-    const actualRoles = roleRows.map((row) => row.role).sort();
-    expect(actualRoles).toEqual(expectedRoles);
-  }
-);
 
 Then("household switcher lists {string} and {string}", async function (firstAlias, secondAlias) {
   const first = this.getHousehold(firstAlias);

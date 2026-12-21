@@ -53,21 +53,30 @@ Given("the following invitations:", function (dataTable) {
   }
 });
 
-Given("invitation {string} exists", async function (invitationAlias) {
-  const invitation = this.getInvitation(invitationAlias);
-  const householdId = await resolveHouseholdId(this, invitation.householdAlias);
-  const expiration = parseValidUntil(invitation.validUntilRaw);
+function parseAliases(csv) {
+  return csv
+    .split(",")
+    .map((alias) => alias.trim())
+    .filter(Boolean);
+}
 
-  await this.db.execute("DELETE FROM invitation WHERE household_id = ? OR code = ?", [
-    householdId,
-    invitation.code
-  ]);
-  await this.db.execute(
-    "INSERT INTO invitation (household_id, code, expiration_dt) VALUES (?, ?, ?)",
-    [householdId, invitation.code, expiration]
-  );
+Given("invitation(s) {string} exist(s)", async function (aliasesCsv) {
+  for (const invitationAlias of parseAliases(aliasesCsv)) {
+    const invitation = this.getInvitation(invitationAlias);
+    const householdId = await resolveHouseholdId(this, invitation.householdAlias);
+    const expiration = parseValidUntil(invitation.validUntilRaw);
 
-  this.previousInvitationCodes.set(invitation.householdAlias, invitation.code);
+    await this.db.execute("DELETE FROM invitation WHERE household_id = ? OR code = ?", [
+      householdId,
+      invitation.code
+    ]);
+    await this.db.execute(
+      "INSERT INTO invitation (household_id, code, expiration_dt) VALUES (?, ?, ?)",
+      [householdId, invitation.code, expiration]
+    );
+
+    this.previousInvitationCodes.set(invitation.householdAlias, invitation.code);
+  }
 });
 
 // --- Actions ---
@@ -82,21 +91,44 @@ When("{string} enters (the )invitation code {string}", async function (residentA
 
 // --- Assertions ---
 
-Then("an invitation exists for {string} valid for {int} days", async function (householdAlias, expectedDays) {
-  const householdId = await resolveHouseholdId(this, householdAlias);
+Then("invitation(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) {
+  const aliases = parseAliases(aliasesCsv);
+  const codes = [];
 
-  const [rows] = await this.db.execute(
-    "SELECT id, code, expiration_dt, used_by FROM invitation WHERE household_id = ? AND used_by IS NULL ORDER BY id DESC LIMIT 1",
-    [householdId]
-  );
+  for (const invitationAlias of aliases) {
+    const invitation = this.getInvitation(invitationAlias);
+    const householdId = await resolveHouseholdId(this, invitation.householdAlias);
 
-  expect(rows).toHaveLength(1);
-  expect(rows[0].code).toMatch(CODE_PATTERN);
+    const [rows] = await this.db.execute(
+      "SELECT id, code, expiration_dt, used_by FROM invitation WHERE household_id = ? AND used_by IS NULL ORDER BY id DESC LIMIT 1",
+      [householdId]
+    );
 
-  const actualDays = (new Date(rows[0].expiration_dt).getTime() - Date.now()) / DAY_MS;
-  expect(Math.abs(actualDays - expectedDays)).toBeLessThan(0.05);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].code).toMatch(CODE_PATTERN);
 
-  await expect(this.page.locator(".hk-share__value")).toHaveText(rows[0].code);
+    if (invitation.validUntilRaw) {
+      const expectedDate = parseValidUntil(invitation.validUntilRaw);
+      const diffDays = Math.abs(new Date(rows[0].expiration_dt).getTime() - expectedDate.getTime()) / DAY_MS;
+      expect(diffDays).toBeLessThan(0.05);
+    }
+
+    const prevKey = `verified:${invitationAlias}`;
+    const prevCode = this.previousInvitationCodes.get(prevKey);
+    if (prevCode) {
+      expect(rows[0].code).toBe(prevCode);
+    } else {
+      this.previousInvitationCodes.set(prevKey, rows[0].code);
+    }
+
+    codes.push(rows[0].code);
+  }
+
+  if (codes.length > 1) {
+    expect(new Set(codes).size).toBe(codes.length);
+  }
+
+  await expect(this.page.locator(".hk-share__value")).toHaveText(codes[codes.length - 1]);
 });
 
 Then("the previous invitation code for {string} is replaced by a new valid code", async function (householdAlias) {

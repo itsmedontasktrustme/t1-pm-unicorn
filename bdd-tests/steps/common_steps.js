@@ -54,9 +54,9 @@ When("{string} clicks {string}", async function (alias, label) {
 When("{string} clicks {string} for resident {string}", async function (actorAlias, label, targetAlias) {
   this.getAccount(actorAlias);
   const target = this.getAccount(targetAlias);
-  const targetName = target.name || target.alternativeName;
+  const targetDisplay = target.nickname || target.name || target.alternativeName;
   const escape = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`^${escape(label)}(\\s+of)?\\s+${escape(targetName)}$`, "i");
+  const pattern = new RegExp(`^${escape(label)}(\\s+of)?\\s+${escape(targetDisplay)}$`, "i");
 
   await this.page.getByRole("button", { name: pattern }).click();
 });
@@ -134,10 +134,23 @@ Then("button {string} is disabled", async function (label) {
   await expect(target).toBeDisabled();
 });
 
-Then("option {string} is displayed", async function (title) {
-  await expect(this.page.locator(".hk-choice__title", { hasText: title })).toBeVisible();
+function parseList(csv) {
+  return csv
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+Then("option(s) {string} is/are displayed", async function (titlesCsv) {
+  for (const title of parseList(titlesCsv)) {
+    const resolved = this.resolvePlaceholders(title);
+    await expect(this.page.locator(".hk-choice__title", { hasText: resolved })).toBeVisible();
+  }
 });
 
-Then("option {string} is not displayed", async function (title) {
-  await expect(this.page.locator(".hk-choice__title", { hasText: title })).toHaveCount(0);
+Then("option(s) {string} is/are not displayed", async function (titlesCsv) {
+  for (const title of parseList(titlesCsv)) {
+    const resolved = this.resolvePlaceholders(title);
+    await expect(this.page.locator(".hk-choice__title", { hasText: resolved })).toHaveCount(0);
+  }
 });

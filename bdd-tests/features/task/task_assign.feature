@@ -2,10 +2,10 @@ Feature: Task assignment
 
   Background:
     Given the following Google accounts:
-      | alias      | name          | target | email                      |
-      | Resident 1 | Petr Novák    | Petr   | peter.newman@homekeeper.ci |
-      | Resident 2 | Jana Nováková | Jana   | jane.newman@homekeeper.ci  |
-      | Resident 3 | Tomáš Novák   | Tomáš  | tom.newman@homekeeper.ci   |
+      | alias      | name          | nickname | email                      |
+      | Resident 1 | Petr Novák    | Petr     | peter.newman@homekeeper.ci |
+      | Resident 2 | Jana Nováková | Jana     | jane.newman@homekeeper.ci  |
+      | Resident 3 | Tomáš Novák   | Tomáš    | tom.newman@homekeeper.ci   |
     And the following households:
       | alias       | name          | description  |
       | Household 1 | Novákovi      | Family house |
@@ -17,16 +17,17 @@ Feature: Task assignment
       | Housemate 3 | Household 1 | Resident 2 | manager        |
       | Housemate 4 | Household 1 | Resident 3 |                |
     And the following tasks:
-      | alias   | household   | name             | description          | manager    | assignee   | cookies | status    |
-      | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 1 |            |       5 | Available |
-      | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 2 |       5 | Assigned  |
-      | Task 1b | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 1 |       5 | Assigned  |
-      | Task 2  | Household 1 | Clean the table  | Wipe after dinner    | Resident 1 | Resident 2 |       5 | Assigned  |
-      | Task 2a | Household 1 | Clean the table  | Wipe after dinner    | Resident 1 | Resident 3 |       5 | Assigned  |
-      | Task 2b | Household 1 | Clean the table  | Wipe after dinner    | Resident 1 | Resident 1 |       5 | Assigned  |
-      | Task 3  | Household 1 | Take out rubbish | Empty the bins       | Resident 1 | Resident 1 |       3 | Assigned  |
-      | Task 3a | Household 1 | Take out rubbish | Empty the bins       | Resident 1 | Resident 2 |       3 | Assigned  |
-      | Task 4  | Household 1 | Sweep the hall   | Sweep the floor      | Resident 1 | Resident 3 |       2 | Done      |
+      | alias   | household   | name             | description          | assignee   | cookies | status    |
+      | Task 1  | Household 1 | Water the plants | Water all the plants |            |       5 | Available |
+      | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 2 |       5 | Assigned  |
+      | Task 1b | Household 1 | Water the plants | Water all the plants | Resident 1 |       5 | Assigned  |
+      | Task 2  | Household 1 | Clean the table  | Wipe after dinner    | Resident 2 |       5 | Assigned  |
+      | Task 2a | Household 1 | Clean the table  | Wipe after dinner    | Resident 3 |       5 | Assigned  |
+      | Task 2b | Household 1 | Clean the table  | Wipe after dinner    | Resident 1 |       5 | Assigned  |
+      | Task 2c | Household 1 | Clean the table  | Wipe after dinner    |            |       5 | Available |
+      | Task 3  | Household 1 | Take out rubbish | Empty the bins       | Resident 1 |       3 | Assigned  |
+      | Task 3a | Household 1 | Take out rubbish | Empty the bins       | Resident 2 |       3 | Assigned  |
+      | Task 4  | Household 1 | Sweep the hall   | Sweep the floor      | Resident 3 |       2 | Done      |
     And user is on the sign-in page
   # --- Positive scenarios ---
 
@@ -63,7 +64,7 @@ Feature: Task assignment
 
     Examples:
       | assignee   | target              | result  | toast                     | comment              |
-      | Resident 2 | {Resident 2.target} | Task 1a | Assigned to Jana Nováková | Assign to housemate  |
+      | Resident 2 | {Resident 2.nickname} | Task 1a | Assigned to {Resident 2.nickname} | Assign to housemate  |
       | Resident 1 | me                  | Task 1b | Assigned to you           | Assign to themselves |
 
   @TC-F-US7-03
@@ -78,7 +79,7 @@ Feature: Task assignment
     And "Resident 1" opens task "Task 1"
     And "Resident 1" clicks "Assign"
     And "Resident 1" selects "Resident 2" as assignee
-    And "Resident 1" clicks "Assign to {Resident 2.target}"
+    And "Resident 1" clicks "Assign to {Resident 2.nickname}"
     And "Resident 1" signs out
     And "Resident 2" signs in with Google
     And "Resident 2" selects "Household 1" in the household switcher
@@ -101,8 +102,8 @@ Feature: Task assignment
     And button "Cancel" is displayed
     And button "Assign" is disabled
     When "Resident 1" selects "Resident 3" as assignee
-    Then message "{Resident 2.name} will no longer see this task in their list." is displayed
-    And button "Assign to {Resident 3.target}" is displayed
+    Then message "{Resident 2.nickname} will no longer see this task in their list." is displayed
+    And button "Assign to {Resident 3.nickname}" is displayed
 
   @TC-F-US7-04 @TC-F-US7-06 @TC-F-US7-07
   Scenario Outline: Manager reassigns an assigned task
@@ -123,9 +124,9 @@ Feature: Task assignment
 
     Examples:
       | initial | assignee   | target              | result  | toast                     | comment                                |
-      | Task 2  | Resident 3 | {Resident 3.target} | Task 2a | Assigned to Tomáš Novák   | Reassign from one housemate to another |
-      | Task 2  | Resident 1 | me                  | Task 2b | Assigned to you           | Reassign from housemate to themselves  |
-      | Task 3  | Resident 2 | {Resident 2.target} | Task 3a | Assigned to Jana Nováková | Reassign from themselves to housemate  |
+      | Task 2  | Resident 3 | {Resident 3.nickname} | Task 2a | Assigned to {Resident 3.nickname} | Reassign from one housemate to another |
+      | Task 2  | Resident 1 | me                    | Task 2b | Assigned to you                   | Reassign from housemate to themselves  |
+      | Task 3  | Resident 2 | {Resident 2.nickname} | Task 3a | Assigned to {Resident 2.nickname} | Reassign from themselves to housemate  |
 
   @TC-F-US7-05 @TC-US7-05
   Scenario: Reassignment moves the task between housemates' Mine filters
@@ -139,7 +140,7 @@ Feature: Task assignment
     And "Resident 1" opens task "Task 2"
     And "Resident 1" clicks "Reassign"
     And "Resident 1" selects "Resident 3" as assignee
-    And "Resident 1" clicks "Assign to {Resident 3.target}"
+    And "Resident 1" clicks "Assign to {Resident 3.nickname}"
     And "Resident 1" signs out
     And "Resident 2" signs in with Google
     And "Resident 2" selects "Household 1" in the household switcher
@@ -178,7 +179,7 @@ Feature: Task assignment
     And "Resident 1" opens task "Task 2"
     And "Resident 1" clicks "Reassign"
     And "Resident 1" selects "Resident 3" as assignee
-    And "Resident 1" clicks "Assign to {Resident 3.target}"
+    And "Resident 1" clicks "Assign to {Resident 3.nickname}"
     And reloads the page
     Then tasks "Task 2a" exist in Homekeeper
     And task "Task 2a" is displayed in the task list for "Household 1"
@@ -198,9 +199,42 @@ Feature: Task assignment
     And tasks "Task 1a" exist in Homekeeper
     When "Resident 2" clicks "Reassign"
     And "Resident 2" selects "Resident 1" as assignee
-    And "Resident 2" clicks "Assign to {Resident 1.target}"
-    Then message "Assigned to Petr Novák" is displayed
+    And "Resident 2" clicks "Assign to {Resident 1.nickname}"
+    Then message "Assigned to {Resident 1.nickname}" is displayed
     And tasks "Task 1b" exist in Homekeeper
+
+  Scenario: Manager removes the assignee from an assigned task
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And tasks "Task 2" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" opens task "Task 2"
+    And "Resident 1" clicks "Remove {Resident 2.nickname} from this task"
+    Then message "Remove the assignee?" is displayed
+    And message "“{Task 2.name}” stays TO DO without {Resident 2.nickname} and becomes Available. Anyone can pick it up." is displayed
+    And button "Cancel" is displayed
+    And button "Remove assignee" is displayed
+    When "Resident 1" clicks "Remove assignee"
+    Then message "The task is available again" is displayed
+    And tasks "Task 2c" exist in Homekeeper
+    And task "Task 2c" is displayed in the task detail view for "Household 1"
+
+  Scenario: Manager cancels removing the assignee from an assigned task
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And tasks "Task 2" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" opens task "Task 2"
+    And "Resident 1" clicks "Remove {Resident 2.nickname} from this task"
+    Then message "Remove the assignee?" is displayed
+    When "Resident 1" clicks "Cancel"
+    Then tasks "Task 2" exist in Homekeeper
 
   # --- Negative scenarios ---
 
@@ -255,7 +289,7 @@ Feature: Task assignment
     And "Resident 1" opens task "Task 1"
     And "Resident 1" clicks "Assign"
     Then message "Assign task" is displayed
-    And message "{Resident 2.name}" is not displayed
+    And message "{Resident 2.nickname}" is not displayed
 
   @TC-US7-03
   Scenario: Manager sees an error when assigning a task to a concurrently removed housemate
@@ -270,7 +304,7 @@ Feature: Task assignment
     And "Resident 1" clicks "Assign"
     And "Resident 3" is concurrently removed from "Household 1"
     And "Resident 1" selects "Resident 3" as assignee
-    And "Resident 1" clicks "Assign to {Resident 3.target}"
+    And "Resident 1" clicks "Assign to {Resident 3.nickname}"
     Then message "A task can only be assigned to a housemate of this household" is displayed
     And tasks "Task 1" exist in Homekeeper
 
@@ -286,5 +320,5 @@ Feature: Task assignment
     And "Resident 1" clicks "Reassign"
     And task "Task 2" is concurrently marked as done
     And "Resident 1" selects "Resident 3" as assignee
-    And "Resident 1" clicks "Assign to {Resident 3.target}"
+    And "Resident 1" clicks "Assign to {Resident 3.nickname}"
     Then message "A task with the status DONE cannot be assigned" is displayed

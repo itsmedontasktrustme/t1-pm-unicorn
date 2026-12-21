@@ -44,11 +44,13 @@ Given("the following Google accounts:", function (dataTable) {
     const alias = row.alias.trim();
     const slug = alias.toLowerCase().replace(/[^a-z0-9]+/g, "_");
     const name = (row.name || "").trim();
+    const nickname = (row.nickname || row.target || "").trim() || name.split(/\s+/)[0] || "";
     this.accounts.set(alias, {
       alias,
       sub: `oidc_${slug}`,
       name,
-      target: (row.target || "").trim() || name.split(/\s+/)[0] || "",
+      nickname,
+      target: nickname,
       alternativeName: (row["alternative name"] || "").trim(),
       email: (row.email || "").trim()
     });
@@ -87,11 +89,12 @@ Given("resident(s) {string} exist(s)", async function (aliasesCsv) {
     account.residentExists = true;
     this.currentAccount = account;
     const dbName = account.name || account.alternativeName;
+    const dbNickname = account.nickname || dbName.split(/\s+/)[0] || "Resident";
     await this.db.execute(
-      `INSERT INTO resident (auth_user_id, name, email)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name), email = VALUES(email)`,
-      [account.sub, dbName, account.email]
+      `INSERT INTO resident (auth_user_id, name, nickname, email)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE name = VALUES(name), nickname = VALUES(nickname), email = VALUES(email)`,
+      [account.sub, dbName, dbNickname, account.email]
     );
 
     const [rows] = await this.db.execute(
@@ -105,7 +108,7 @@ Given("resident(s) {string} exist(s)", async function (aliasesCsv) {
 
 Given("Google profile for {string} has updated name {string}", function (alias, updatedName) {
   const account = this.getAccount(alias);
-  account.name = updatedName;
+  account.name = this.resolvePlaceholders(updatedName);
 });
 
 Given("Google OAuth provider is unavailable", async function () {
@@ -201,8 +204,8 @@ Then("resident(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) 
     const expectedName = account.name || account.alternativeName;
 
     const [rows] = await this.db.execute(
-      "SELECT id, auth_user_id, name, email FROM resident WHERE auth_user_id = ?",
-      [account.sub]
+      "SELECT id, auth_user_id, name, email FROM resident WHERE auth_user_id = ? OR email = ?",
+      [account.sub, account.email]
     );
 
     expect(rows).toHaveLength(1);
@@ -222,20 +225,6 @@ Then("resident(s) {string} do(es) not exist in Homekeeper", async function (alia
 
     expect(rows).toHaveLength(0);
   }
-});
-
-Then("resident {string} is created with alternative name", async function (alias) {
-  const account = this.getAccount(alias);
-  expect(account.alternativeName, `Alternative name is not defined for "${alias}"`).toBeTruthy();
-
-  const [rows] = await this.db.execute(
-    "SELECT id, auth_user_id, name, email FROM resident WHERE auth_user_id = ?",
-    [account.sub]
-  );
-
-  expect(rows).toHaveLength(1);
-  expect(rows[0].name).toBe(account.alternativeName);
-  expect(rows[0].email).toBe(account.email);
 });
 
 Then("exactly one {string} event is recorded for the current session", async function (event) {
@@ -282,18 +271,6 @@ Then("resident {string} keeps the same resident ID", async function (alias) {
   expect(rows[0].id).toBe(previousId);
 });
 
-Then("resident {string} has name {string}", async function (alias, expectedName) {
-  const account = this.getAccount(alias);
-
-  const [rows] = await this.db.execute(
-    "SELECT name FROM resident WHERE auth_user_id = ?",
-    [account.sub]
-  );
-
-  expect(rows).toHaveLength(1);
-  expect(rows[0].name).toBe(expectedName);
-});
-
 Then("no duplicate resident record is created", async function () {
   expect(this.currentAccount, "Expected a signed-in account in current scenario").toBeTruthy();
 
@@ -311,12 +288,13 @@ Then("resident {string} is anonymized in Homekeeper", async function (alias) {
   expect(residentId, `No stored resident ID for "${alias}"`).toBeTruthy();
 
   const [rows] = await this.db.execute(
-    "SELECT id, auth_user_id, name, email FROM resident WHERE id = ?",
+    "SELECT id, auth_user_id, name, nickname, email FROM resident WHERE id = ?",
     [residentId]
   );
 
   expect(rows).toHaveLength(1);
   expect(rows[0].auth_user_id).toBeNull();
   expect(rows[0].email).toBeNull();
-  expect(rows[0].name).toBe((account.name || account.alternativeName).split(/\s+/)[0]);
+  expect(rows[0].name).toBeNull();
+  expect(rows[0].nickname).toBe(account.nickname || (account.name || account.alternativeName).split(/\s+/)[0]);
 });

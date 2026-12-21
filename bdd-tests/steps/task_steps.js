@@ -213,8 +213,8 @@ When("{string} creates task {string}", async function (residentAlias, taskAlias)
 
   if (task.assigneeAlias) {
     const assignee = this.getAccount(task.assigneeAlias);
-    const assigneeName = assignee.name || assignee.alternativeName;
-    await this.page.locator("label.hk-person", { hasText: assigneeName }).click();
+    const assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
+    await this.page.locator("label.hk-person", { hasText: assigneeDisplay }).click();
   }
 
   const createResponsePromise = this.page.waitForResponse(
@@ -318,8 +318,8 @@ Then("task {string} is displayed in the task list for {string}", async function 
   const isMine = Boolean(task.assigneeAlias && this.currentAccount && this.currentAccount.alias === task.assigneeAlias);
   if (task.assigneeAlias) {
     const assignee = this.getAccount(task.assigneeAlias);
-    const assigneeName = assignee.name || assignee.alternativeName;
-    await expect(card.locator(".hk-task__who")).toContainText(isMine ? "You" : assigneeName);
+    const assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
+    await expect(card.locator(".hk-task__who")).toContainText(isMine ? "You" : assigneeDisplay);
   } else {
     await expect(card.locator(".hk-task__meta")).toContainText("No assignee");
   }
@@ -368,34 +368,6 @@ Then("task {string} is not displayed in the task list for {string}", async funct
   await expect(card).toHaveCount(0);
 });
 
-Then(
-  "task {string} is managed by {string} and assigned to {string}",
-  async function (taskAlias, managerAlias, assigneeAlias) {
-    const task = this.getTask(taskAlias);
-    const expectedManagerId = await resolveResidentId(this, managerAlias);
-    const expectedAssigneeId = await resolveResidentId(this, assigneeAlias);
-
-    let rows;
-    const taskId = this.taskIds.get(taskAlias);
-    if (taskId) {
-      [rows] = await this.db.execute(
-        "SELECT id, manager_id, assignee_id FROM task WHERE id = ?",
-        [taskId]
-      );
-    } else {
-      const householdId = await resolveHouseholdId(this, task.householdAlias);
-      [rows] = await this.db.execute(
-        "SELECT id, manager_id, assignee_id FROM task WHERE household_id = ? AND name = ? ORDER BY id DESC LIMIT 1",
-        [householdId, task.name]
-      );
-    }
-
-    expect(rows).toHaveLength(1);
-    expect(rows[0].manager_id).toBe(expectedManagerId);
-    expect(rows[0].assignee_id).toBe(expectedAssigneeId);
-  }
-);
-
 When("{string} clicks {string} for task {string}", async function (residentAlias, label, taskAlias) {
   this.getAccount(residentAlias);
   const task = this.getTask(taskAlias);
@@ -441,10 +413,10 @@ When("task {string} is concurrently assigned to {string}", async function (taskA
 When("{string} selects {string} as assignee", async function (actorAlias, assigneeAlias) {
   this.getAccount(actorAlias);
   const assignee = this.getAccount(assigneeAlias);
-  const assigneeName = assignee.name || assignee.alternativeName;
+  const assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
   const dialog = this.page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await dialog.locator("label.hk-person", { hasText: assigneeName }).click();
+  await dialog.locator("label.hk-person", { hasText: assigneeDisplay }).click();
 });
 
 When("{string} is concurrently removed from {string}", async function (residentAlias, householdAlias) {
@@ -521,8 +493,8 @@ Then("task {string} is displayed in the task detail view for {string}", async fu
   const assigneeDd = factRow("Assignee").locator("dd");
   if (task.assigneeAlias) {
     const assignee = this.getAccount(task.assigneeAlias);
-    const assigneeName = assignee.name || assignee.alternativeName;
-    await expect(assigneeDd).toContainText(assigneeName);
+    const assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
+    await expect(assigneeDd).toContainText(assigneeDisplay);
     if (isMine) {
       await expect(assigneeDd).toContainText("you");
     }

@@ -17,13 +17,13 @@ Feature: Task pick up
       | Housemate 3 | Household 1 | Resident 2 | manager        |
       | Housemate 4 | Household 1 | Resident 3 |                |
     And the following tasks:
-      | alias   | household   | name             | description          | manager    | assignee   | cookies | status    |
-      | Task 1  | Household 1 | Water the plants | Water all the plants | Resident 1 |            |       5 | Available |
-      | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 3 |       5 | Assigned  |
-      | Task 1b | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 2 |       5 | Assigned  |
-      | Task 1c | Household 1 | Water the plants | Water all the plants | Resident 1 | Resident 1 |       5 | Assigned  |
-      | Task 2  | Household 1 | Clean the table  | Wipe after dinner    | Resident 1 | Resident 3 |       3 | Assigned  |
-      | Task 3  | Household 1 | Sweep the hall   | Sweep the floor      | Resident 1 | Resident 3 |       2 | Done      |
+      | alias   | household   | name             | description          | assignee   | cookies | status    |
+      | Task 1  | Household 1 | Water the plants | Water all the plants |            |       5 | Available |
+      | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 3 |       5 | Assigned  |
+      | Task 1b | Household 1 | Water the plants | Water all the plants | Resident 2 |       5 | Assigned  |
+      | Task 1c | Household 1 | Water the plants | Water all the plants | Resident 1 |       5 | Assigned  |
+      | Task 2  | Household 1 | Clean the table  | Wipe after dinner    | Resident 3 |       3 | Assigned  |
+      | Task 3  | Household 1 | Sweep the hall   | Sweep the floor      | Resident 3 |       2 | Done      |
     And user is on the sign-in page
 
   # --- Positive scenarios ---

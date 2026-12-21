@@ -2,10 +2,10 @@ Feature: Housemate update
 
   Background:
     Given the following Google accounts:
-      | alias      | name          | email                      |
-      | Resident 1 | Petr Novák    | peter.newman@homekeeper.ci |
-      | Resident 2 | Jana Nováková | jane.newman@homekeeper.ci  |
-      | Resident 3 | Tomáš Novák   | tom.newman@homekeeper.ci   |
+      | alias      | name          | nickname | email                      |
+      | Resident 1 | Petr Novák    | Petr     | peter.newman@homekeeper.ci |
+      | Resident 2 | Jana Nováková | Jana     | jane.newman@homekeeper.ci  |
+      | Resident 3 | Tomáš Novák   | Tomáš    | tom.newman@homekeeper.ci   |
     And the following households:
       | alias       | name          | description  |
       | Household 1 | Novákovi      | Family house |
@@ -24,8 +24,8 @@ Feature: Housemate update
       | Housemate 4b | Household 1 | Resident 3 |          | owner, manager |
       | Housemate 5  | Household 3 | Resident 2 |          | owner, manager |
     And the following tasks:
-      | alias  | household   | name           | manager    | assignee   |
-      | Task 1 | Household 1 | Vynést odpadky | Resident 2 | Resident 3 |
+      | alias  | household   | name           | assignee   |
+      | Task 1 | Household 1 | Vynést odpadky | Resident 3 |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -39,7 +39,7 @@ Feature: Housemate update
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 3"
     And "Resident 1" clicks "Grant manager role"
-    Then message "Tomáš Novák is now a manager" is displayed
+    Then message "{Resident 3.nickname} is now a manager" is displayed
     And housemates "Housemate 4a" exist in Homekeeper
 
   Scenario: Owner removes the manager role from a housemate
@@ -51,7 +51,7 @@ Feature: Housemate update
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 2"
     And "Resident 1" clicks "Remove manager role"
-    Then message "Jana Nováková is no longer a manager" is displayed
+    Then message "{Resident 2.nickname} is no longer a manager" is displayed
     And housemates "Housemate 3a" exist in Homekeeper
 
   Scenario: Removing the manager role leaves their tasks unchanged
@@ -64,9 +64,9 @@ Feature: Housemate update
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "Manage" for resident "Resident 2"
     And "Resident 1" clicks "Remove manager role"
-    Then message "Jana Nováková is no longer a manager" is displayed
+    Then message "{Resident 2.nickname} is no longer a manager" is displayed
     And housemates "Housemate 3a" exist in Homekeeper
-    And task "Task 1" is managed by "Resident 2" and assigned to "Resident 3"
+    And tasks "Task 1" exist in Homekeeper
 
   Scenario: Owner hands over the owner role to another housemate
     Given residents "Resident 1, Resident 3" exist
@@ -79,7 +79,7 @@ Feature: Housemate update
     And "Resident 1" clicks "Hand over owner role"
     Then message "Hand over ownership?" is displayed
     When "Resident 1" clicks "Hand over"
-    Then message "Tomáš Novák is now the owner" is displayed
+    Then message "{Resident 3.nickname} is now the owner" is displayed
     And housemates "Housemate 4b, Housemate 1b" exist in Homekeeper
     And message "Only the owner can change roles." is displayed
 

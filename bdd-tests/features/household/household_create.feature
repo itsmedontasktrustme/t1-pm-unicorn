@@ -18,8 +18,13 @@ Feature: Household creation
       | Household 9  | '   '                 | Dům s názvem, který obsahuje pouze mezery, aby se otestovalo chování aplikace při zadávání názvu domácnosti, který je neplatný a skládá se pouze z bílých znaků.                                                                                                 |
       | Household 10 | Novákovi              | Dům s duplicitním názvem                                                                                                                                                                                                                                         |
     And the following housemates:
-      | alias       | household   | resident   | roles          |
-      | Housemate 1 | Household 1 | Resident 1 | owner, manager |
+      | alias       | household    | resident   | roles          |
+      | Housemate 1 | Household 1  | Resident 1 | owner, manager |
+      | Housemate 2 | Household 2  | Resident 1 | owner, manager |
+      | Housemate 3 | Household 3  | Resident 1 | owner, manager |
+      | Housemate 4 | Household 4  | Resident 1 | owner, manager |
+      | Housemate 5 | Household 5  | Resident 1 | owner, manager |
+      | Housemate 6 | Household 10 | Resident 2 | owner, manager |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -32,7 +37,7 @@ Feature: Household creation
     Then "home" page is displayed
     And message "{Household 1.name} is ready!" is displayed
     And households "Household 1" exist in Homekeeper
-    And resident "Resident 1" is a member of "Household 1" with roles "owner, manager"
+    And housemates "Housemate 1" exist in Homekeeper
 
   Scenario: Resident creates a household without description
     Given residents "Resident 1" exist
@@ -42,7 +47,7 @@ Feature: Household creation
     Then "home" page is displayed
     And message "{Household 2.name} is ready!" is displayed
     And households "Household 2" exist in Homekeeper
-    And resident "Resident 1" is a member of "Household 2" with roles "owner, manager"
+    And housemates "Housemate 2" exist in Homekeeper
 
   Scenario: Leading and trailing whitespace in household name and description is trimmed
     Given residents "Resident 1" exist
@@ -51,7 +56,7 @@ Feature: Household creation
     And "Resident 1" creates household "Household 3"
     Then "home" page is displayed
     And households "Household 3" exist in Homekeeper
-    And resident "Resident 1" is a member of "Household 3" with roles "owner, manager"
+    And housemates "Housemate 3" exist in Homekeeper
 
   Scenario: Resident creates a household with maximum allowed name length
     Given residents "Resident 1" exist
@@ -60,7 +65,7 @@ Feature: Household creation
     And "Resident 1" creates household "Household 4"
     Then "home" page is displayed
     And households "Household 4" exist in Homekeeper
-    And resident "Resident 1" is a member of "Household 4" with roles "owner, manager"
+    And housemates "Housemate 4" exist in Homekeeper
 
   Scenario: Resident creates a household with maximum allowed description length
     Given residents "Resident 1" exist
@@ -69,7 +74,7 @@ Feature: Household creation
     And "Resident 1" creates household "Household 5"
     Then "home" page is displayed
     And households "Household 5" exist in Homekeeper
-    And resident "Resident 1" is a member of "Household 5" with roles "owner, manager"
+    And housemates "Housemate 5" exist in Homekeeper
 
   Scenario: Resident who already belongs to a household creates a second household
     Given residents "Resident 1" exist
@@ -82,7 +87,7 @@ Feature: Household creation
     Then "home" page is displayed
     And message "{Household 2.name} is ready!" is displayed
     And households "Household 1, Household 2" exist in Homekeeper
-    And resident "Resident 1" is a member of "Household 2" with roles "owner, manager"
+    And housemates "Housemate 2" exist in Homekeeper
     And household switcher lists "Household 1" and "Household 2"
 
   # --- Negative scenarios ---
@@ -137,7 +142,7 @@ Feature: Household creation
     When "Resident 2" navigates to "/household/new"
     And "Resident 2" creates household "Household 10"
     Then households "Household 10" exist in Homekeeper
-    And resident "Resident 2" is a member of "Household 10" with roles "owner, manager"
+    And housemates "Housemate 6" exist in Homekeeper
 
   Scenario: Error banner is shown when backend fails to create a household
     Given residents "Resident 1" exist

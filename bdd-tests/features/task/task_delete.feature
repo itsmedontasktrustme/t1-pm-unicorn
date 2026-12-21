@@ -15,10 +15,10 @@ Feature: Task deletion
       | Housemate 3 | Household 1 | Resident 2 | manager        |
       | Housemate 4 | Household 1 | Resident 3 |                |
     And the following tasks:
-      | alias  | household   | name           | description     | manager    | assignee   | cookies | status    |
-      | Task 1 | Household 1 | Tidy up        | Tidy the table  | Resident 1 |            |       5 | Available |
-      | Task 2 | Household 1 | Clean the desk | Wipe the desk   | Resident 1 | Resident 3 |       5 | Assigned  |
-      | Task 3 | Household 1 | Sweep the hall | Sweep the floor | Resident 1 | Resident 3 |       2 | Done      |
+      | alias  | household   | name           | description     | assignee   | cookies | status    |
+      | Task 1 | Household 1 | Tidy up        | Tidy the table  |            |       5 | Available |
+      | Task 2 | Household 1 | Clean the desk | Wipe the desk   | Resident 3 |       5 | Assigned  |
+      | Task 3 | Household 1 | Sweep the hall | Sweep the floor | Resident 3 |       2 | Done      |
     And user is on the sign-in page
 
   # --- Positive scenarios ---

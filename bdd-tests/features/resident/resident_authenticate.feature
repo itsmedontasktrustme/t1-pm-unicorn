@@ -2,11 +2,14 @@ Feature: Resident sign-in and registration
 
   Background:
     Given the following Google accounts:
-      | alias      | name                                                         | alternative name                                   | email                              |
-      | Resident 1 | Petr Novák                                                   |                                                    | peter.newman@homekeeper.ci         |
-      | Resident 2 | Jana Nováková                                                |                                                    | jane.newman@homekeeper.ci          |
-      | Resident 3 |                                                              | thomas.newman                                      | thomas.newman@homekeeper.ci        |
-      | Resident 4 | Lopadotemachoselachogaleokranioleipsanodrimhypotrimmatosilph | Lopadotemachoselachogaleokranioleipsanodrimhypotri | mireceks.grandfather@homekeeper.ci |
+      | alias       | name                                                         | email                              |
+      | Resident 1  | Petr Novák                                                   | peter.newman@homekeeper.ci         |
+      | Resident 1a | Petr Novák ml.                                               | peter.newman@homekeeper.ci         |
+      | Resident 2  | Jana Nováková                                                | jane.newman@homekeeper.ci          |
+      | Resident 3  |                                                              | thomas.newman@homekeeper.ci        |
+      | Resident 3a | thomas.newman                                                | thomas.newman@homekeeper.ci        |
+      | Resident 4  | Lopadotemachoselachogaleokranioleipsanodrimhypotrimmatosilph | mireceks.grandfather@homekeeper.ci |
+      | Resident 4a | Lopadotemachoselachogaleokranioleipsanodrimhypotri           | mireceks.grandfather@homekeeper.ci |
     And the following constants:
       | name           | value                               |
       | emailExistsUrl | /sign-in?status=email-exists&email= |
@@ -20,9 +23,8 @@ Feature: Resident sign-in and registration
     Then residents "Resident 1" exist in Homekeeper
     And "welcome" page is displayed for resident "Resident 1"
     And message "Your account is ready" is displayed
-    And option "Create a household" is displayed
-    And option "Join with an invitation" is displayed
-    And option "Go to my household" is not displayed
+    And options "Create a household, Join with an invitation" are displayed
+    And options "Go to my household" are not displayed
 
   Scenario: Existing resident signs into Homekeeper
     Given residents "Resident 1" exist
@@ -30,9 +32,8 @@ Feature: Resident sign-in and registration
     Then residents "Resident 1" exist in Homekeeper
     And "welcome" page is displayed for resident "Resident 1"
     And message "Where to next?" is displayed
-    And option "Create a household" is displayed
-    And option "Join with an invitation" is displayed
-    And option "Go to my household" is not displayed
+    And options "Create a household, Join with an invitation" are displayed
+    And options "Go to my household" are not displayed
 
 
   Scenario: Sign-in is logged once per session even after page reload
@@ -49,10 +50,10 @@ Feature: Resident sign-in and registration
 
   Scenario: Existing resident's name and email are refreshed from Google on sign-in
     Given residents "Resident 1" exist
-    And Google profile for "Resident 1" has updated name "Petr Novák ml."
+    And Google profile for "Resident 1" has updated name "{Resident 1a.name}"
     When "Resident 1" signs in with Google
     Then resident "Resident 1" keeps the same resident ID
-    And resident "Resident 1" has name "Petr Novák ml."
+    And residents "Resident 1a" exist in Homekeeper
     And no duplicate resident record is created
 
   Scenario: Existing resident signs into Homekeeper when another resident is signed in
@@ -87,12 +88,12 @@ Feature: Resident sign-in and registration
   Scenario: New resident without a display name gets fallback name from email
     Given residents "Resident 3" do not exist
     When "Resident 3" signs in with Google
-    Then resident "Resident 3" is created with alternative name
+    Then residents "Resident 3a" exist in Homekeeper
 
   Scenario: New resident with name longer than 50 characters has name truncated
     Given residents "Resident 4" do not exist
     When "Resident 4" signs in with Google
-    Then resident "Resident 4" is created with alternative name
+    Then residents "Resident 4a" exist in Homekeeper
 
   Scenario: Signed-in resident signs out
     Given residents "Resident 1" exist
