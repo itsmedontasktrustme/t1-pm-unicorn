@@ -40,6 +40,10 @@ Feature: Housemate creation
     And message "Welcome to {Household 1.name}!" is displayed
     And message "You’re now a housemate. Pick up a task to earn your first cookies." is displayed
     And housemates "Housemate 4" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                     |
+      | Resident 3 | invitation | update    | Used invitation code {Invitation 1.code}   |
+      | Resident 3 | housemate  | create    | Joined with an invitation code             |
 
   Scenario: Resident can join using an invitation code in lowercase without dashes
     Given residents "Resident 1, Resident 3" exist
@@ -55,6 +59,10 @@ Feature: Housemate creation
     Then "home" page is displayed
     And message "Welcome to {Household 1.name}!" is displayed
     And housemates "Housemate 4" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                   |
+      | Resident 3 | invitation | update    | Used invitation code {Invitation 1.code} |
+      | Resident 3 | housemate  | create    | Joined with an invitation code           |
 
   Scenario: Resident cancels joining a household on the invitation preview screen
     Given residents "Resident 1, Resident 3" exist
@@ -69,6 +77,7 @@ Feature: Housemate creation
     When "Resident 3" clicks "Not now"
     Then "welcome" page is displayed
     And housemates "Housemate 4" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   # --- Negative scenarios ---
 
@@ -79,6 +88,7 @@ Feature: Housemate creation
     And "Resident 3" enters invitation code "HK-0000-00"
     And "Resident 3" clicks "Check code"
     Then message "This invitation is invalid or has expired" is displayed
+    And no domain audit records exist in Homekeeper
 
   Scenario: Resident cannot join with an expired invitation code
     Given residents "Resident 1, Resident 3" exist
@@ -91,6 +101,7 @@ Feature: Housemate creation
     And "Resident 3" clicks "Check code"
     Then message "This invitation is invalid or has expired" is displayed
     And housemates "Housemate 4" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Resident cannot check an empty invitation code
     Given residents "Resident 3" exist
@@ -98,6 +109,7 @@ Feature: Housemate creation
     When "Resident 3" navigates to "/household/join"
     And "Resident 3" clicks "Check code"
     Then message "Enter the code from your invitation." is displayed
+    And no domain audit records exist in Homekeeper
 
   Scenario: Existing housemate cannot join their own household again
     Given residents "Resident 1, Resident 2" exist
@@ -110,6 +122,7 @@ Feature: Housemate creation
     And "Resident 2" clicks "Check code"
     And "Resident 2" clicks "Join household"
     Then message "You are already a housemate of this household" is displayed
+    And no domain audit records exist in Homekeeper
 
   Scenario: Invitation code cannot be reused after another resident has joined
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -127,6 +140,10 @@ Feature: Housemate creation
     And "Resident 2" enters the invitation code "{Invitation 1.code}"
     And "Resident 2" clicks "Check code"
     Then message "This invitation is invalid or has expired" is displayed
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                   |
+      | Resident 3 | invitation | update    | Used invitation code {Invitation 1.code} |
+      | Resident 3 | housemate  | create    | Joined with an invitation code           |
 
   Scenario: Error banner is shown when backend fails while joining a household
     Given residents "Resident 1, Resident 3" exist
@@ -141,3 +158,4 @@ Feature: Housemate creation
     And "Resident 3" clicks "Join household"
     Then message "We couldn’t join the household" is displayed
     And housemates "Housemate 4" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper

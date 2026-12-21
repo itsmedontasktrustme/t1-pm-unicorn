@@ -44,6 +44,7 @@ Feature: Task assignment
     Then message "Assign task" is displayed
     And button "Cancel" is displayed
     And button "Assign" is disabled
+    And no domain audit records exist in Homekeeper
 
   @TC-F-US7-01 @TC-F-US7-02
   Scenario Outline: Manager assigns an available task
@@ -61,6 +62,9 @@ Feature: Task assignment
     Then message "<toast>" is displayed
     And tasks "<result>" exist in Homekeeper
     And task "<result>" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                     |
+      | Resident 1 | task      | update    | Assigned task "{Task 1.name}" to housemate {<assignee>.id} |
 
     Examples:
       | assignee   | target              | result  | toast                     | comment              |
@@ -87,6 +91,9 @@ Feature: Task assignment
     Then task "Task 1" is not displayed in the task list for "Household 1"
     When "Resident 2" navigates to "/tasks?filter=mine"
     Then task "Task 1a" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                   |
+      | Resident 1 | task      | update    | Assigned task "{Task 1.name}" to housemate {Resident 2.id} |
 
   Scenario: Reassign dialog keeps confirm disabled for current assignee and warns when switching
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -104,6 +111,7 @@ Feature: Task assignment
     When "Resident 1" selects "Resident 3" as assignee
     Then message "{Resident 2.nickname} will no longer see this task in their list." is displayed
     And button "Assign to {Resident 3.nickname}" is displayed
+    And no domain audit records exist in Homekeeper
 
   @TC-F-US7-04 @TC-F-US7-06 @TC-F-US7-07
   Scenario Outline: Manager reassigns an assigned task
@@ -121,6 +129,9 @@ Feature: Task assignment
     Then message "<toast>" is displayed
     And tasks "<result>" exist in Homekeeper
     And task "<result>" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                        |
+      | Resident 1 | task      | update    | Assigned task "{<initial>.name}" to housemate {<assignee>.id} |
 
     Examples:
       | initial | assignee   | target              | result  | toast                     | comment                                |
@@ -151,6 +162,9 @@ Feature: Task assignment
     And "Resident 3" selects "Household 1" in the household switcher
     And "Resident 3" navigates to "/tasks?filter=mine"
     Then task "Task 2a" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                     |
+      | Resident 1 | task      | update    | Assigned task "{Task 2.name}" to housemate {Resident 3.id} |
 
   Scenario: Manager cancels assigning a task
     Given residents "Resident 1, Resident 2" exist
@@ -166,6 +180,7 @@ Feature: Task assignment
     When "Resident 1" clicks "Cancel"
     Then tasks "Task 1" exist in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
+    And no domain audit records exist in Homekeeper
 
   @TC-F-US7-08
   Scenario: Reassigned task keeps its saved assignment and original details after reload
@@ -183,6 +198,9 @@ Feature: Task assignment
     And reloads the page
     Then tasks "Task 2a" exist in Homekeeper
     And task "Task 2a" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                     |
+      | Resident 1 | task      | update    | Assigned task "{Task 2.name}" to housemate {Resident 3.id} |
   Scenario: Another manager assigns and reassigns a task created by someone else
     Given residents "Resident 1, Resident 2, Resident 3" exist
     And households "Household 1" exist
@@ -202,6 +220,10 @@ Feature: Task assignment
     And "Resident 2" clicks "Assign to {Resident 1.nickname}"
     Then message "Assigned to {Resident 1.nickname}" is displayed
     And tasks "Task 1b" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                     |
+      | Resident 2 | task      | update    | Assigned task "{Task 1.name}" to housemate {Resident 2.id} |
+      | Resident 2 | task      | update    | Assigned task "{Task 1.name}" to housemate {Resident 1.id} |
 
   Scenario: Manager removes the assignee from an assigned task
     Given residents "Resident 1, Resident 2" exist
@@ -221,6 +243,9 @@ Feature: Task assignment
     Then message "The task is available again" is displayed
     And tasks "Task 2c" exist in Homekeeper
     And task "Task 2c" is displayed in the task detail view for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                         |
+      | Resident 1 | task      | update    | Removed the assignee of task "{Task 2.name}"   |
 
   Scenario: Manager cancels removing the assignee from an assigned task
     Given residents "Resident 1, Resident 2" exist
@@ -235,6 +260,7 @@ Feature: Task assignment
     Then message "Remove the assignee?" is displayed
     When "Resident 1" clicks "Cancel"
     Then tasks "Task 2" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   # --- Negative scenarios ---
 
@@ -251,6 +277,7 @@ Feature: Task assignment
     Then button "Assign" is not displayed
     And button "Reassign" is not displayed
     And tasks "Task 4" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   @TC-US7-07
   Scenario: Housemate without the manager role cannot assign an available task
@@ -264,6 +291,7 @@ Feature: Task assignment
     And "Resident 3" opens task "Task 1"
     Then button "Assign" is not displayed
     And tasks "Task 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Housemate without the manager role cannot reassign an assigned task
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -276,6 +304,7 @@ Feature: Task assignment
     And "Resident 3" opens task "Task 2"
     Then button "Reassign" is not displayed
     And tasks "Task 2" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   @TC-US7-02
   Scenario: Resident from another household is not offered as an assignee
@@ -290,6 +319,7 @@ Feature: Task assignment
     And "Resident 1" clicks "Assign"
     Then message "Assign task" is displayed
     And message "{Resident 2.nickname}" is not displayed
+    And no domain audit records exist in Homekeeper
 
   @TC-US7-03
   Scenario: Manager sees an error when assigning a task to a concurrently removed housemate
@@ -307,6 +337,7 @@ Feature: Task assignment
     And "Resident 1" clicks "Assign to {Resident 3.nickname}"
     Then message "A task can only be assigned to a housemate of this household" is displayed
     And tasks "Task 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Manager sees an error when reassigning a task concurrently marked as done
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -322,3 +353,4 @@ Feature: Task assignment
     And "Resident 1" selects "Resident 3" as assignee
     And "Resident 1" clicks "Assign to {Resident 3.nickname}"
     Then message "A task with the status DONE cannot be assigned" is displayed
+    And no domain audit records exist in Homekeeper

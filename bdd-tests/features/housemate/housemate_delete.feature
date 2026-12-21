@@ -39,6 +39,10 @@ Feature: Housemate deletion
     Then message "{Resident 3.nickname} was removed from {Household 1.name}" is displayed
     And housemates "Housemate 4" do not exist in Homekeeper
     And tasks "Task 1a" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                  |
+      | Resident 1 | task      | update    | Unassigned task "{Task 1.name}" (the assignee is no longer a housemate) |
+      | Resident 1 | housemate | delete    | Removed from the household by the owner                                 |
 
   Scenario: Owner cancels removing a housemate from the household
     Given residents "Resident 1, Resident 3" exist
@@ -52,6 +56,7 @@ Feature: Housemate deletion
     Then message "Remove {Resident 3.nickname}?" is displayed
     When "Resident 1" clicks "Cancel"
     Then housemates "Housemate 4" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Housemate leaves a household from settings and their open tasks become available
     Given residents "Resident 1, Resident 3" exist
@@ -67,6 +72,10 @@ Feature: Housemate deletion
     Then "welcome" page is displayed
     And housemates "Housemate 4" do not exist in Homekeeper
     And tasks "Task 1a" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                  |
+      | Resident 3 | task      | update    | Unassigned task "{Task 1.name}" (the assignee is no longer a housemate) |
+      | Resident 3 | housemate | delete    | Left the household                                                      |
 
   # --- Negative scenarios ---
 
@@ -79,6 +88,7 @@ Feature: Housemate deletion
     When "Resident 1" navigates to "/settings"
     Then button "Leave household" is disabled
     And message "The owner cannot leave the household. Hand over the owner role or delete the household first" is displayed
+    And no domain audit records exist in Homekeeper
 
   Scenario: Non-owner housemate cannot remove another housemate
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -89,6 +99,7 @@ Feature: Housemate deletion
     When "Resident 2" navigates to "/people"
     Then button "Manage" is not displayed
     And housemates "Housemate 4" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Error message is shown when backend fails to remove a housemate
     Given residents "Resident 1, Resident 3" exist
@@ -104,3 +115,4 @@ Feature: Housemate deletion
     When "Resident 1" clicks "Remove"
     Then message "Something went wrong on our side. Please try again." is displayed
     And housemates "Housemate 4" exist in Homekeeper
+    And no domain audit records exist in Homekeeper

@@ -21,6 +21,7 @@ class HomekeeperWorld extends World {
     this.previousInvitationCodes = new Map();
     this.currentAccount = null;
     this.currentSessionId = null;
+    this.auditStartId = 0;
     this.browser = null;
     this.context = null;
     this.page = null;
@@ -42,6 +43,9 @@ class HomekeeperWorld extends World {
       database: process.env.DATABASE_DB || "homekeeper",
       timezone: "Z"
     });
+
+    const [[auditRow]] = await this.db.execute("SELECT COALESCE(MAX(id), 0) AS maxId FROM audit");
+    this.auditStartId = Number(auditRow?.maxId) || 0;
   }
 
   async cleanup() {

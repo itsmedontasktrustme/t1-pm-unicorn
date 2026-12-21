@@ -68,6 +68,9 @@ Feature: Task editing
     And tasks "<task after>" exist in Homekeeper
     And task "<task after>" is displayed in the task list for "Household 1"
     And task "<task after>" is displayed in the task detail view for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                             |
+      | Resident 1 | task      | update    | Edited task "{<task after>.name}"  |
 
     Examples:
       | task before | task after | attribute   | value                      |
@@ -108,6 +111,7 @@ Feature: Task editing
     And "Resident 1" clicks "Cancel"
     Then tasks "Task 1" exist in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
+    And no domain audit records exist in Homekeeper
 
   Scenario: Another manager edits a task created by someone else
     Given residents "Resident 1, Resident 2" exist
@@ -124,6 +128,9 @@ Feature: Task editing
     Then message "Saved" is displayed
     And tasks "Task 1a" exist in Homekeeper
     And task "Task 1a" is displayed in the task detail view for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                       |
+      | Resident 2 | task      | update    | Edited task "{Task 1a.name}" |
 
   @TC-US6-11
   Scenario: Removing the manager role leaves tasks unchanged
@@ -139,6 +146,9 @@ Feature: Task editing
     Then message "{Resident 2.nickname} is no longer a manager" is displayed
     And housemates "Housemate 3a" exist in Homekeeper
     And tasks "Task 4" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                   |
+      | Resident 1 | housemate | update    | Removed the manager role |
 
   # --- Negative scenarios ---
 
@@ -157,6 +167,7 @@ Feature: Task editing
     And "Resident 1" clicks "Save changes"
     Then message "<error>" is displayed
     And tasks "Task 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
     Examples:
       | attribute | value             | error                                                       |
@@ -180,6 +191,7 @@ Feature: Task editing
     Then message "A task with the status DONE cannot be edited. Return it first to make changes." is displayed
     And button "Edit task" is not displayed
     And tasks "Task 5" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   @TC-US6-08
   Scenario: Housemate without the manager role cannot edit a task
@@ -193,6 +205,7 @@ Feature: Task editing
     And "Resident 3" opens task "Task 1"
     Then button "Edit task" is not displayed
     And tasks "Task 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Manager sees an error when saving edits to a task concurrently marked as done
     Given residents "Resident 1, Resident 3" exist
@@ -208,3 +221,4 @@ Feature: Task editing
     And task "Task 2" is concurrently marked as done
     And "Resident 1" clicks "Save changes"
     Then message "A task with the status DONE cannot be edited" is displayed
+    And no domain audit records exist in Homekeeper

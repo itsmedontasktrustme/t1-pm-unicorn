@@ -46,6 +46,7 @@ Feature: Resident deletion
     When "Resident 3" clicks "Cancel"
     Then residents "Resident 3" exist in Homekeeper
     And households "Household 1, Household 2" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Resident deletes their account, sole-member household is deleted, and open tasks become available
     Given residents "Resident 1, Resident 3" exist
@@ -63,6 +64,13 @@ Feature: Resident deletion
     And households "Household 2" do not exist in Homekeeper
     And housemates "Housemate 4" do not exist in Homekeeper
     And tasks "Task 1a" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                               |
+      | Resident 3 | housemate | delete    | Household deleted                                                                    |
+      | Resident 3 | household | delete    | Deleted household "{Household 2.name}" with 0 tasks                                  |
+      | Resident 3 | task      | update    | Unassigned task "{Task 1.name}" (the assignee is no longer a housemate)              |
+      | Resident 3 | housemate | delete    | Left the household (account deleted)                                                 |
+      | Resident 3 | resident  | delete    | Deleted the account; name and e-mail removed, the nickname stays in the history      |
 
   Scenario: Returning a DONE task whose assignee deleted their account makes it Available without an assignee
     Given residents "Resident 1, Resident 3" exist
@@ -87,6 +95,11 @@ Feature: Resident deletion
     Then message "Task returned" is displayed
     And tasks "Task 2a" exist in Homekeeper
     And task "Task 2a" is displayed in the task detail view for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                          |
+      | Resident 3 | housemate | delete    | Left the household (account deleted)                                            |
+      | Resident 3 | resident  | delete    | Deleted the account; name and e-mail removed, the nickname stays in the history |
+      | Resident 1 | task      | update    | Returned task "{Task 2.name}" to TO DO, unassigned (the assignee left)          |
 
   # --- Negative scenarios ---
 
@@ -105,3 +118,4 @@ Feature: Resident deletion
     When "Resident 1" clicks "Close"
     Then residents "Resident 1" exist in Homekeeper
     And households "Household 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper

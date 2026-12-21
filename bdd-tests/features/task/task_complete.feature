@@ -48,19 +48,22 @@ Feature: Task completion
     And task "Task 100a" is displayed in the task detail view for "Household 1"
     When "<assignee>" navigates to "/home"
     Then the cookie total for "<assignee>" is "<credited>"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action        |
+      | <assignee> | task      | update    | <auditAction> |
 
     Examples:
-      | assignee   | dueDate | dueTime | credited | toast                                      | comment                    |
-      | Resident 3 |         |         | 5        | Nice work! +5 cookies for you              | No due date                |
-      | Resident 3 | +0d     | +5m     | 5        | Nice work! +5 cookies for you              | Due today, still on time   |
-      | Resident 3 | +365d   |         | 5        | Nice work! +5 cookies for you              | Due in a year              |
-      | Resident 3 | +365d   | 00:00   | 5        | Nice work! +5 cookies for you              | Due in a year at midnight  |
-      | Resident 3 | +0d     | -1m     | 0        | Marked as done. No cookies for this one.   | Overdue today              |
-      | Resident 3 | -1d     | 08:00   | 0        | Marked as done. No cookies for this one.   | Overdue yesterday          |
-      | Resident 3 | -365d   |         | 0        | Marked as done. No cookies for this one.   | Overdue a year ago         |
-      | Resident 1 |         |         | 5        | Nice work! +5 cookies for you              | Owner completes on time    |
-      | Resident 1 | +0d     | +5m     | 5        | Nice work! +5 cookies for you              | Owner completes before due |
-      | Resident 1 | +0d     | -1m     | 0        | Marked as done. No cookies for this one.   | Owner completes overdue    |
+      | assignee   | dueDate | dueTime | credited | toast                                    | auditAction                                                                   | comment                    |
+      | Resident 3 |         |         | 5        | Nice work! +5 cookies for you            | Marked task "{Task 100.name}" as done (5 cookies credited)                    | No due date                |
+      | Resident 3 | +0d     | +5m     | 5        | Nice work! +5 cookies for you            | Marked task "{Task 100.name}" as done (5 cookies credited)                    | Due today, still on time   |
+      | Resident 3 | +365d   |         | 5        | Nice work! +5 cookies for you            | Marked task "{Task 100.name}" as done (5 cookies credited)                    | Due in a year              |
+      | Resident 3 | +365d   | 00:00   | 5        | Nice work! +5 cookies for you            | Marked task "{Task 100.name}" as done (5 cookies credited)                    | Due in a year at midnight  |
+      | Resident 3 | +0d     | -1m     | 0        | Marked as done. No cookies for this one. | Marked task "{Task 100.name}" as done (after the due date, no cookies)        | Overdue today              |
+      | Resident 3 | -1d     | 08:00   | 0        | Marked as done. No cookies for this one. | Marked task "{Task 100.name}" as done (after the due date, no cookies)        | Overdue yesterday          |
+      | Resident 3 | -365d   |         | 0        | Marked as done. No cookies for this one. | Marked task "{Task 100.name}" as done (after the due date, no cookies)        | Overdue a year ago         |
+      | Resident 1 |         |         | 5        | Nice work! +5 cookies for you            | Marked task "{Task 100.name}" as done (5 cookies credited)                    | Owner completes on time    |
+      | Resident 1 | +0d     | +5m     | 5        | Nice work! +5 cookies for you            | Marked task "{Task 100.name}" as done (5 cookies credited)                    | Owner completes before due |
+      | Resident 1 | +0d     | -1m     | 0        | Marked as done. No cookies for this one. | Marked task "{Task 100.name}" as done (after the due date, no cookies)        | Owner completes overdue    |
 
   Scenario: Assignee completes a task from the task detail view
     Given residents "Resident 1, Resident 3" exist
@@ -75,6 +78,9 @@ Feature: Task completion
     Then message "Nice work! +5 cookies for you" is displayed
     And tasks "Task 1a" exist in Homekeeper
     And task "Task 1a" is displayed in the task detail view for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                  |
+      | Resident 3 | task      | update    | Marked task "{Task 1.name}" as done (5 cookies credited) |
 
   Scenario: Overdue task detail warns assignee that no cookies will be awarded
     Given residents "Resident 1, Resident 3" exist
@@ -90,6 +96,9 @@ Feature: Task completion
     Then message "Marked as done. No cookies for this one." is displayed
     And tasks "Task 2a" exist in Homekeeper
     And task "Task 2a" is displayed in the task detail view for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                               |
+      | Resident 3 | task      | update    | Marked task "{Task 2.name}" as done (after the due date, no cookies) |
 
   Scenario: Completed task moves from Mine filter to Done filter and preserves its details after reload
     Given residents "Resident 1, Resident 3" exist
@@ -105,6 +114,9 @@ Feature: Task completion
     And reloads the page
     Then task "Task 1a" is displayed in the task list for "Household 1"
     And task "Task 1a" is displayed in the task detail view for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                   |
+      | Resident 3 | task      | update    | Marked task "{Task 1.name}" as done (5 cookies credited) |
 
   Scenario: Manager cancels returning a completed task
     Given residents "Resident 1, Resident 3" exist
@@ -123,6 +135,7 @@ Feature: Task completion
     When "Resident 1" clicks "Cancel"
     Then tasks "Task 4" exist in Homekeeper
     And task "Task 4" is displayed in the task detail view for "Household 1"
+    And no domain audit records exist in Homekeeper
 
   Scenario Outline: Manager returns a completed task and its cookies stop counting
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -144,6 +157,9 @@ Feature: Task completion
     And "Resident 3" selects "Household 1" in the household switcher
     And "Resident 3" navigates to "/home"
     Then the cookie total for "Resident 3" is "0"
+    And the following audit records exist in Homekeeper:
+      | actor     | component | operation | action                               |
+      | <manager> | task      | update    | Returned task "{Task 4.name}" to TO DO |
 
     Examples:
       | manager    | comment                      |
@@ -175,11 +191,15 @@ Feature: Task completion
     And tasks "Task 200a" exist in Homekeeper
     When "Resident 3" navigates to "/home"
     Then the cookie total for "Resident 3" is "<total>"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                   |
+      | Resident 1 | task      | update    | Returned task "{Task 200.name}" to TO DO |
+      | Resident 3 | task      | update    | <auditAction>                            |
 
     Examples:
-      | dueDate | dueTime | credited | total | toast                                    | comment                    |
-      | +1d     | 20:00   | 5        | 15    | Nice work! +5 cookies for you            | Completed again before due |
-      | -1d     | 08:00   | 0        | 10    | Marked as done. No cookies for this one. | Completed again after due  |
+      | dueDate | dueTime | credited | total | toast                                    | auditAction                                                            | comment                    |
+      | +1d     | 20:00   | 5        | 15    | Nice work! +5 cookies for you            | Marked task "{Task 200.name}" as done (5 cookies credited)             | Completed again before due |
+      | -1d     | 08:00   | 0        | 10    | Marked as done. No cookies for this one. | Marked task "{Task 200.name}" as done (after the due date, no cookies) | Completed again after due  |
 
   # --- Negative scenarios ---
 
@@ -194,6 +214,7 @@ Feature: Task completion
     And "<resident>" opens task "Task 1"
     Then button "Mark as done" is not displayed
     And tasks "Task 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
     Examples:
       | resident   | comment                              |
@@ -211,6 +232,7 @@ Feature: Task completion
     And "Resident 1" opens task "Task 3"
     Then button "Mark as done" is not displayed
     And tasks "Task 3" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Housemate without the manager role cannot return a completed task
     Given residents "Resident 1, Resident 3" exist
@@ -223,6 +245,7 @@ Feature: Task completion
     And "Resident 3" opens task "Task 4"
     Then button "Return task" is not displayed
     And tasks "Task 4" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Assignee sees an error when marking a task concurrently reassigned to someone else as done
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -236,6 +259,7 @@ Feature: Task completion
     And task "Task 1" is concurrently assigned to "Resident 2"
     And "Resident 3" clicks "Mark as done"
     Then message "Only the assignee can mark this task as done" is displayed
+    And no domain audit records exist in Homekeeper
 
   Scenario: Assignee sees an error when marking a task concurrently marked as done
     Given residents "Resident 1, Resident 3" exist
@@ -249,3 +273,4 @@ Feature: Task completion
     And task "Task 1" is concurrently marked as done
     And "Resident 3" clicks "Mark as done"
     Then message "This task is already done." is displayed
+    And no domain audit records exist in Homekeeper

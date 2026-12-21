@@ -40,6 +40,7 @@ Feature: Task deletion
     When "Resident 1" clicks "Keep task"
     Then tasks "Task 1" exist in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
+    And no domain audit records exist in Homekeeper
 
   @TC-US6-06
   Scenario Outline: Manager deletes a TO DO task
@@ -57,6 +58,9 @@ Feature: Task deletion
     Then message "Task deleted" is displayed
     And tasks "<task>" do not exist in Homekeeper
     And task "<task>" is not displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor     | component | operation | action                        |
+      | <manager> | task      | delete    | Deleted task "{<task>.name}"  |
 
     Examples:
       | manager    | task   | comment                           |
@@ -78,6 +82,7 @@ Feature: Task deletion
     And "Resident 1" opens task "Task 3"
     Then button "Delete task" is not displayed
     And tasks "Task 3" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   @TC-US6-08
   Scenario: Housemate without the manager role cannot delete a task
@@ -91,6 +96,7 @@ Feature: Task deletion
     And "Resident 3" opens task "Task 1"
     Then button "Delete task" is not displayed
     And tasks "Task 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Manager sees an error when deleting a task concurrently marked as done
     Given residents "Resident 1, Resident 3" exist
@@ -106,3 +112,4 @@ Feature: Task deletion
     When task "Task 2" is concurrently marked as done
     And "Resident 1" clicks "Delete task"
     Then message "A task with the status DONE cannot be deleted" is displayed
+    And no domain audit records exist in Homekeeper

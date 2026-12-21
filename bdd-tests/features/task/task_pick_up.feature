@@ -41,6 +41,9 @@ Feature: Task pick up
     Then message "You picked up “Water the plants”" is displayed
     And tasks "<task>" exist in Homekeeper
     And task "<task>" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                         |
+      | <resident> | task      | update    | Picked up task "{Task 1.name}" |
 
     Examples:
       | resident   | task    | comment            |
@@ -61,6 +64,9 @@ Feature: Task pick up
     Then message "You picked up “Water the plants”" is displayed
     And tasks "Task 1a" exist in Homekeeper
     And task "Task 1a" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                         |
+      | Resident 3 | task      | update    | Picked up task "{Task 1.name}" |
 
   Scenario: Picked-up task moves from Available filter to Mine filter
     Given residents "Resident 1, Resident 3" exist
@@ -74,6 +80,9 @@ Feature: Task pick up
     Then task "Task 1" is not displayed in the task list for "Household 1"
     When "Resident 3" navigates to "/tasks?filter=mine"
     Then task "Task 1a" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                         |
+      | Resident 3 | task      | update    | Picked up task "{Task 1.name}" |
 
   # --- Negative scenarios ---
 
@@ -88,6 +97,7 @@ Feature: Task pick up
     And "Resident 2" opens task "Task 2"
     Then button "Pick up task" is not displayed
     And tasks "Task 2" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Assignee cannot give back an assigned task
     Given residents "Resident 1, Resident 3" exist
@@ -101,6 +111,7 @@ Feature: Task pick up
     Then button "Mark as done" is displayed
     And button "Give back" is not displayed
     And tasks "Task 2" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Assignee cannot pick up a completed task
     Given residents "Resident 1, Resident 3" exist
@@ -113,6 +124,7 @@ Feature: Task pick up
     And "Resident 3" opens task "Task 3"
     Then button "Pick up task" is not displayed
     And tasks "Task 3" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Housemate sees an error when trying to pick up a task already taken by someone else
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -126,3 +138,4 @@ Feature: Task pick up
     And "Resident 3" clicks "Pick up" for task "Task 1"
     Then message "This task already has an assignee" is displayed
     And tasks "Task 1b" exist in Homekeeper
+    And no domain audit records exist in Homekeeper

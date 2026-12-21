@@ -38,6 +38,9 @@ Feature: Invitation
     Then message "Invitation ready" is displayed
     And button "Copy code" is displayed
     And invitations "Invitation 1" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                   |
+      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days  |
 
   Scenario: Creating a new invitation replaces the previous code
     Given residents "Resident 1" exist
@@ -53,6 +56,9 @@ Feature: Invitation
     Then message "Invitation ready" is displayed
     And the previous invitation code for "Household 1" is replaced by a new valid code
     And invitations "Invitation 1" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                  |
+      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days |
 
   Scenario: Owner creates a new invitation when the previous one has expired
     Given residents "Resident 1" exist
@@ -67,6 +73,9 @@ Feature: Invitation
     And "Resident 1" clicks "Create invitation"
     Then message "Invitation ready" is displayed
     And invitations "Invitation 1" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                  |
+      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days |
 
   Scenario: Owner of two households creates independent invitations for each household
     Given residents "Resident 1" exist
@@ -85,6 +94,10 @@ Feature: Invitation
     And "Resident 1" clicks "Create invitation"
     Then message "Invitation ready" is displayed
     And invitations "Invitation 1, Invitation 3" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                  |
+      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days |
+      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days |
 
   Scenario: Owner cancels invitation creation
     Given residents "Resident 1" exist
@@ -96,6 +109,7 @@ Feature: Invitation
     And "Resident 1" clicks "Invite resident"
     And "Resident 1" clicks "Cancel"
     Then no invitation exists for "Household 1"
+    And no domain audit records exist in Homekeeper
 
   # --- Negative scenarios ---
 
@@ -108,6 +122,7 @@ Feature: Invitation
     When "<resident>" navigates to "/people"
     Then message "Only the owner can invite residents to this household" is displayed
     And button "Invite resident" is not displayed
+    And no domain audit records exist in Homekeeper
 
     Examples:
       | resident   | housemate   |
@@ -126,3 +141,4 @@ Feature: Invitation
     And "Resident 1" clicks "Create invitation"
     Then message "We couldn’t create the invitation. Please try again." is displayed
     And no invitation exists for "Household 1"
+    And no domain audit records exist in Homekeeper

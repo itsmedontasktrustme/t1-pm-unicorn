@@ -41,6 +41,9 @@ Feature: Housemate update
     And "Resident 1" clicks "Grant manager role"
     Then message "{Resident 3.nickname} is now a manager" is displayed
     And housemates "Housemate 4a" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                   |
+      | Resident 1 | housemate | update    | Granted the manager role |
 
   Scenario: Owner removes the manager role from a housemate
     Given residents "Resident 1, Resident 2" exist
@@ -53,6 +56,9 @@ Feature: Housemate update
     And "Resident 1" clicks "Remove manager role"
     Then message "{Resident 2.nickname} is no longer a manager" is displayed
     And housemates "Housemate 3a" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                   |
+      | Resident 1 | housemate | update    | Removed the manager role |
 
   Scenario: Removing the manager role leaves their tasks unchanged
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -67,6 +73,9 @@ Feature: Housemate update
     Then message "{Resident 2.nickname} is no longer a manager" is displayed
     And housemates "Housemate 3a" exist in Homekeeper
     And tasks "Task 1" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                   |
+      | Resident 1 | housemate | update    | Removed the manager role |
 
   Scenario: Owner hands over the owner role to another housemate
     Given residents "Resident 1, Resident 3" exist
@@ -82,6 +91,10 @@ Feature: Housemate update
     Then message "{Resident 3.nickname} is now the owner" is displayed
     And housemates "Housemate 4b, Housemate 1b" exist in Homekeeper
     And message "Only the owner can change roles." is displayed
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                      |
+      | Resident 1 | housemate | update    | Handed over the owner role, stays a manager |
+      | Resident 1 | housemate | update    | Received the owner role (hand-over)         |
 
   Scenario: Owner cancels handing over the owner role
     Given residents "Resident 1, Resident 3" exist
@@ -95,6 +108,7 @@ Feature: Housemate update
     Then message "Hand over ownership?" is displayed
     When "Resident 1" clicks "Cancel"
     Then housemates "Housemate 1, Housemate 4" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Housemate sets a private nickname for a household and clears it
     Given residents "Resident 1" exist
@@ -140,6 +154,7 @@ Feature: Housemate update
     And message "Hand over the owner role to another housemate first" is displayed
     And button "Leave household" is disabled
     And message "The owner cannot leave the household. Hand over the owner role or delete the household first" is displayed
+    And no domain audit records exist in Homekeeper
 
   Scenario Outline: Non-owner housemate cannot change roles
     Given residents "Resident 1, <resident>" exist
@@ -150,6 +165,7 @@ Feature: Housemate update
     When "<resident>" navigates to "/people"
     Then message "Only the owner can change roles." is displayed
     And button "Manage" is not displayed
+    And no domain audit records exist in Homekeeper
 
     Examples:
       | resident   | housemate   |
@@ -168,6 +184,7 @@ Feature: Housemate update
     And "Resident 1" clicks "Grant manager role"
     Then message "Something went wrong on our side. Please try again." is displayed
     And housemates "Housemate 4" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Owner cannot hand over the owner role to a housemate who already owns a household with the same name
     Given residents "Resident 1, Resident 2" exist
@@ -182,3 +199,4 @@ Feature: Housemate update
     When "Resident 1" clicks "Hand over"
     Then message "The new owner already owns a household with this name" is displayed
     And housemates "Housemate 1, Housemate 3" exist in Homekeeper
+    And no domain audit records exist in Homekeeper

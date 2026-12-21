@@ -38,6 +38,10 @@ Feature: Household creation
     And message "{Household 1.name} is ready!" is displayed
     And households "Household 1" exist in Homekeeper
     And housemates "Housemate 1" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                              |
+      | Resident 1 | household | create    | Created household "{Household 1.name}" |
+      | Resident 1 | housemate | create    | Joined as the owner and a manager   |
 
   Scenario: Resident creates a household without description
     Given residents "Resident 1" exist
@@ -48,6 +52,10 @@ Feature: Household creation
     And message "{Household 2.name} is ready!" is displayed
     And households "Household 2" exist in Homekeeper
     And housemates "Housemate 2" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                 |
+      | Resident 1 | household | create    | Created household "{Household 2.name}" |
+      | Resident 1 | housemate | create    | Joined as the owner and a manager      |
 
   Scenario: Leading and trailing whitespace in household name and description is trimmed
     Given residents "Resident 1" exist
@@ -57,6 +65,10 @@ Feature: Household creation
     Then "home" page is displayed
     And households "Household 3" exist in Homekeeper
     And housemates "Housemate 3" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                            |
+      | Resident 1 | household | create    | Created household "Dvořákovi"     |
+      | Resident 1 | housemate | create    | Joined as the owner and a manager |
 
   Scenario: Resident creates a household with maximum allowed name length
     Given residents "Resident 1" exist
@@ -66,6 +78,10 @@ Feature: Household creation
     Then "home" page is displayed
     And households "Household 4" exist in Homekeeper
     And housemates "Housemate 4" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                 |
+      | Resident 1 | household | create    | Created household "{Household 4.name}" |
+      | Resident 1 | housemate | create    | Joined as the owner and a manager      |
 
   Scenario: Resident creates a household with maximum allowed description length
     Given residents "Resident 1" exist
@@ -75,6 +91,10 @@ Feature: Household creation
     Then "home" page is displayed
     And households "Household 5" exist in Homekeeper
     And housemates "Housemate 5" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                 |
+      | Resident 1 | household | create    | Created household "{Household 5.name}" |
+      | Resident 1 | housemate | create    | Joined as the owner and a manager      |
 
   Scenario: Resident who already belongs to a household creates a second household
     Given residents "Resident 1" exist
@@ -89,6 +109,10 @@ Feature: Household creation
     And households "Household 1, Household 2" exist in Homekeeper
     And housemates "Housemate 2" exist in Homekeeper
     And household switcher lists "Household 1" and "Household 2"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                 |
+      | Resident 1 | household | create    | Created household "{Household 2.name}" |
+      | Resident 1 | housemate | create    | Joined as the owner and a manager      |
 
   # --- Negative scenarios ---
 
@@ -99,6 +123,7 @@ Feature: Household creation
     And "Resident 1" creates household "Household 6"
     Then message "Please enter a household name (max 20 characters)" is displayed
     And households "Household 6" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Resident cannot create a household with too long description
     Given residents "Resident 1" exist
@@ -107,6 +132,7 @@ Feature: Household creation
     And "Resident 1" creates household "Household 7"
     Then message "The description can have at most 255 characters" is displayed
     And households "Household 7" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Resident cannot create a household with empty name
     Given residents "Resident 1" exist
@@ -115,6 +141,7 @@ Feature: Household creation
     And "Resident 1" creates household "Household 8"
     Then message "Please enter a household name (max 20 characters)" is displayed
     And households "Household 8" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Resident cannot create a household with whitespace-only name
     Given residents "Resident 1" exist
@@ -123,6 +150,7 @@ Feature: Household creation
     And "Resident 1" creates household "Household 9"
     Then message "Please enter a household name (max 20 characters)" is displayed
     And households "Household 9" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Owner cannot create a second household with a name they already own
     Given residents "Resident 1" exist
@@ -133,6 +161,7 @@ Feature: Household creation
     And "Resident 1" submits household "Household 10"
     Then message "You already own a household with this name" is displayed
     And households "Household 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Another resident can create a household with a name owned by someone else
     Given residents "Resident 1, Resident 2" exist
@@ -143,6 +172,10 @@ Feature: Household creation
     And "Resident 2" creates household "Household 10"
     Then households "Household 10" exist in Homekeeper
     And housemates "Housemate 6" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                  |
+      | Resident 2 | household | create    | Created household "{Household 10.name}" |
+      | Resident 2 | housemate | create    | Joined as the owner and a manager       |
 
   Scenario: Error banner is shown when backend fails to create a household
     Given residents "Resident 1" exist
@@ -152,3 +185,4 @@ Feature: Household creation
     And "Resident 1" submits household "Household 1"
     Then message "We couldn’t create the household" is displayed
     And households "Household 1" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper

@@ -43,6 +43,7 @@ Feature: Household deletion
     And button "Delete household" is displayed
     When "Resident 1" clicks "Cancel"
     Then households "Household 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Owner deletes their only household and is redirected to welcome page
     Given residents "Resident 1, Resident 3" exist
@@ -59,6 +60,11 @@ Feature: Household deletion
     Then "welcome" page is displayed
     And households "Household 1" do not exist in Homekeeper
     And tasks "Task 1" do not exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                              |
+      | Resident 1 | housemate | delete    | Household deleted                                   |
+      | Resident 1 | housemate | delete    | Household deleted                                   |
+      | Resident 1 | household | delete    | Deleted household "{Household 1.name}" with 1 tasks |
 
   Scenario: Owner of two households deletes one household and stays in the app
     Given residents "Resident 1" exist
@@ -73,6 +79,10 @@ Feature: Household deletion
     Then message "{Household 1.name} was deleted" is displayed
     And households "Household 1" do not exist in Homekeeper
     And households "Household 2" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                              |
+      | Resident 1 | housemate | delete    | Household deleted                                   |
+      | Resident 1 | household | delete    | Deleted household "{Household 1.name}" with 0 tasks |
 
   # --- Negative scenarios ---
 
@@ -88,6 +98,7 @@ Feature: Household deletion
     And "Resident 1" clicks "Delete household"
     Then message "The household name does not match" is displayed
     And households "Household 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
     Examples:
       | name       | comment         |
@@ -104,6 +115,7 @@ Feature: Household deletion
     When "<resident>" navigates to "/settings"
     Then button "Delete household" is not displayed
     And households "Household 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
     Examples:
       | resident   | housemate   | comment            |

@@ -25,6 +25,9 @@ Feature: Resident sign-in and registration
     And message "Your account is ready" is displayed
     And options "Create a household, Join with an invitation" are displayed
     And options "Go to my household" are not displayed
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                       |
+      | Resident 1 | resident  | create    | Created on the first sign-in |
 
   Scenario: Existing resident signs into Homekeeper
     Given residents "Resident 1" exist
@@ -34,6 +37,7 @@ Feature: Resident sign-in and registration
     And message "Where to next?" is displayed
     And options "Create a household, Join with an invitation" are displayed
     And options "Go to my household" are not displayed
+    And no domain audit records exist in Homekeeper
 
 
   Scenario: Sign-in is logged once per session even after page reload
@@ -55,6 +59,9 @@ Feature: Resident sign-in and registration
     Then resident "Resident 1" keeps the same resident ID
     And residents "Resident 1a" exist in Homekeeper
     And no duplicate resident record is created
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                         |
+      | Resident 1 | resident  | update    | Updated name or e-mail from the Google profile |
 
   Scenario: Existing resident signs into Homekeeper when another resident is signed in
     Given residents "Resident 1, Resident 2" exist
@@ -77,6 +84,7 @@ Feature: Resident sign-in and registration
     Then "sign-in" page is displayed
     And message "Sign-in with Google was cancelled" is displayed
     And residents "Resident 1" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: Existing resident cancels signing into Homekeeper
     Given residents "Resident 1" exist
@@ -84,16 +92,23 @@ Feature: Resident sign-in and registration
     Then "sign-in" page is displayed
     And message "Sign-in with Google was cancelled" is displayed
     And residents "Resident 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   Scenario: New resident without a display name gets fallback name from email
     Given residents "Resident 3" do not exist
     When "Resident 3" signs in with Google
     Then residents "Resident 3a" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                       |
+      | Resident 3 | resident  | create    | Created on the first sign-in |
 
   Scenario: New resident with name longer than 50 characters has name truncated
     Given residents "Resident 4" do not exist
     When "Resident 4" signs in with Google
     Then residents "Resident 4a" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                       |
+      | Resident 4 | resident  | create    | Created on the first sign-in |
 
   Scenario: Signed-in resident signs out
     Given residents "Resident 1" exist

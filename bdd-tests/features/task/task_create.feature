@@ -46,6 +46,9 @@ Feature: Task creation
     Then message "Saved" is displayed
     And tasks "Task 1" exist in Homekeeper
     And task "Task 1" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                      |
+      | <resident> | task      | create    | Created task "{Task 1.name}" for 1 cookies  |
 
     Examples:
       | resident   |
@@ -64,6 +67,9 @@ Feature: Task creation
     Then message "Saved" is displayed
     And tasks "Task 2" exist in Homekeeper
     And task "Task 2" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                      |
+      | Resident 1 | task      | create    | Created task "{Task 2.name}" for 5 cookies  |
 
   Scenario: Manager creates a task assigned to another housemate
     Given residents "Resident 1, Resident 2" exist
@@ -77,6 +83,9 @@ Feature: Task creation
     Then message "Saved" is displayed
     And tasks "Task 3" exist in Homekeeper
     And task "Task 3" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                   |
+      | Resident 1 | task      | create    | Created task "{Task 3.name}" for 1 cookies, assigned to housemate {Resident 2.id} |
 
   Scenario: Manager creates a task assigned to themselves
     Given residents "Resident 1" exist
@@ -90,6 +99,9 @@ Feature: Task creation
     Then message "Saved" is displayed
     And tasks "Task 4" exist in Homekeeper
     And task "Task 4" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                            |
+      | Resident 1 | task      | create    | Created task "{Task 4.name}" for 1 cookies, assigned to housemate {Resident 1.id} |
 
   Scenario: Housemate sees a newly assigned task in their assigned task list
     Given residents "Resident 1, Resident 2" exist
@@ -105,6 +117,9 @@ Feature: Task creation
     And "Resident 2" selects "Household 1" in the household switcher
     And "Resident 2" navigates to "/tasks?filter=mine"
     Then task "Task 5" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                            |
+      | Resident 1 | task      | create    | Created task "{Task 5.name}" for 1 cookies, assigned to housemate {Resident 2.id} |
 
   Scenario: Manager sees a self-assigned task in their assigned task list
     Given residents "Resident 1" exist
@@ -117,6 +132,9 @@ Feature: Task creation
     And "Resident 1" creates task "Task 6"
     When "Resident 1" navigates to "/tasks?filter=mine"
     Then task "Task 6" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                            |
+      | Resident 1 | task      | create    | Created task "{Task 6.name}" for 1 cookies, assigned to housemate {Resident 1.id} |
 
   Scenario: Housemate sees an unassigned task in the household task list
     Given residents "Resident 1, Resident 2" exist
@@ -132,6 +150,9 @@ Feature: Task creation
     And "Resident 2" selects "Household 1" in the household switcher
     And "Resident 2" navigates to "/tasks"
     Then task "Task 7" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                     |
+      | Resident 1 | task      | create    | Created task "{Task 7.name}" for 1 cookies |
 
   Scenario: Housemate sees an assigned task in the household task list
     Given residents "Resident 1, Resident 2" exist
@@ -147,6 +168,9 @@ Feature: Task creation
     And "Resident 2" selects "Household 1" in the household switcher
     And "Resident 2" navigates to "/tasks"
     Then task "Task 8" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                            |
+      | Resident 1 | task      | create    | Created task "{Task 8.name}" for 1 cookies, assigned to housemate {Resident 2.id} |
 
   Scenario: Manager creates a task with all details and assigns it to a housemate
     Given residents "Resident 1, Resident 2" exist
@@ -165,6 +189,9 @@ Feature: Task creation
     And "Resident 2" selects "Household 1" in the household switcher
     And "Resident 2" navigates to "/tasks?filter=mine"
     Then task "Task 9" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                                                            |
+      | Resident 1 | task      | create    | Created task "{Task 9.name}" for 5 cookies, assigned to housemate {Resident 2.id} |
 
   # --- Negative scenarios ---
 
@@ -176,6 +203,7 @@ Feature: Task creation
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
     Then button "+ Create task" is not displayed
+    And no domain audit records exist in Homekeeper
 
   Scenario: Housemate without the manager role cannot open the task creation form directly
     Given residents "Resident 1, Resident 3" exist
@@ -185,6 +213,7 @@ Feature: Task creation
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks/new"
     Then message "Only a manager can create and edit tasks" is displayed
+    And no domain audit records exist in Homekeeper
 
   Scenario Outline: Manager cannot create a task with invalid values
     Given residents "Resident 1" exist
@@ -200,6 +229,7 @@ Feature: Task creation
     And "Resident 1" clicks "Create task"
     Then message "<error>" is displayed
     And message "The task was not saved." is displayed
+    And no domain audit records exist in Homekeeper
 
     Examples:
       | name              | cookies | dueDate | error                                                      | comment             |
@@ -221,3 +251,4 @@ Feature: Task creation
     And "Resident 1" sets task attribute "name" value to "{Task 1.name}"
     And "Resident 1" clicks "Cancel"
     Then tasks "Task 1" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
