@@ -113,7 +113,6 @@ function HouseholdPage() {
         <h2>{household.name}</h2>
         {me && <RoleChips roles={me.roles} />}
       </div>
-      {household.description && <p className="hk-household__description">{household.description}</p>}
 
       <div className="hk-page-grid">
         <div>

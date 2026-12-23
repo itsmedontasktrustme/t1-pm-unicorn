@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import SettingsPage from "./SettingsPage";
 import { CurrentHouseholdProvider } from "../logic/CurrentHousehold";
-import { resetPlaceholderData } from "../api/households";
+import { changeRole, getHousehold, resetPlaceholderData } from "../api/households";
 
 jest.mock("@clerk/react", () => ({
   useUser: () => ({ isLoaded: false, isSignedIn: false, user: null }),
@@ -42,8 +42,28 @@ beforeEach(() => {
   resetPlaceholderData();
 });
 
+test.each(["owner", "manager"])("a household %s can rename the shared household", async (role) => {
+  const user = { id: "dev-demo-resident" };
+  if (role === "manager") {
+    await changeRole(user, "hh-gryffindor", "demo-ron", "hand-over-owner");
+  }
+  await renderSettings("hh-gryffindor");
+  userEvent.click(screen.getByRole("button", { name: "Rename household" }));
+  const field = screen.getByLabelText("Household name");
+  expect(field).toHaveValue("Gryffindor Tower");
+  userEvent.clear(field);
+  userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(screen.getByText(/Please enter a household name/)).toBeInTheDocument();
+  userEvent.type(field, "New home");
+  userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await settle();
+  expect(screen.getByText("New home")).toBeInTheDocument();
+  expect((await getHousehold({ id: "demo-ron" }, "hh-gryffindor")).name).toBe("New home");
+});
+
 test("HK-278 BR-HH-51 / 54: a housemate leaves the household", async () => {
   await renderSettings("hh-private-drive");
+  expect(screen.queryByRole("button", { name: "Rename household" })).not.toBeInTheDocument();
 
   userEvent.click(screen.getByRole("button", { name: "Leave household" }));
   expect(screen.getByRole("heading", { name: "Leave Private Drive No. 4?" })).toBeInTheDocument();

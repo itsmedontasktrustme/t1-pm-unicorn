@@ -8,14 +8,12 @@
  */
 const database = require("../database");
 const { audit, quoted } = require("./audit");
-const { badRequest, conflict, notFound } = require("./errors");
+const { badRequest, conflict, forbidden, notFound } = require("./errors");
 const { taskQuery, toTask } = require("./taskRows");
 
 const NAME_MAX = 20;
-const DESCRIPTION_MAX = 255;
 const MESSAGES = {
   name: "Please enter a household name (max 20 characters)",
-  description: "The description can have at most 255 characters",
   duplicateName: "You already own a household with this name",
   nickname: "The nickname can have at most 20 characters",
   notFound: "Household not found.",
@@ -95,20 +93,12 @@ async function listMyHouseholds(residentId) {
   return rows.map((row) => ({ id: String(row.id), name: row.nickname || row.name }));
 }
 
-function validateHousehold({ name, description }) {
+function validateHousehold({ name }) {
   const cleanName = typeof name === "string" ? name.trim() : "";
-  const cleanDescription = typeof description === "string" ? description.trim() : "";
-  const fields = {};
   if (!cleanName || cleanName.length > NAME_MAX) {
-    fields.name = MESSAGES.name;
+    throw badRequest(MESSAGES.name, "invalid", { name: MESSAGES.name });
   }
-  if (cleanDescription.length > DESCRIPTION_MAX) {
-    fields.description = MESSAGES.description;
-  }
-  if (Object.keys(fields).length > 0) {
-    throw badRequest(fields.name || fields.description, "invalid", fields);
-  }
-  return { name: cleanName, description: cleanDescription || null };
+  return { name: cleanName };
 }
 
 /** A resident's row serializes name checks during creation and ownership hand-over. */
@@ -149,9 +139,35 @@ async function createHousehold(residentId, input) {
       id: String(householdId),
       name: household.name,
       originalName: household.name,
-      nickname: "",
-      description: household.description || ""
+      nickname: ""
     };
+  });
+}
+
+async function renameHousehold(householdId, residentId, input) {
+  const { householdId: id, housemateId } = await requireMembership(householdId, residentId);
+  return database.transaction(async (trx) => {
+    // Lock the owner role first, as in changeRole, so hand-over cannot change whose names we check.
+    const owner = await trx("housemate_role as hr")
+      .join("housemate as h", "h.id", "hr.housemate_id")
+      .where({ "h.household_id": id, "hr.role": "owner" })
+      .forUpdate().first("h.resident_id");
+    if (!owner) throw notFound(MESSAGES.notFound);
+    const role = await trx("housemate_role").where({ housemate_id: housemateId })
+      .whereIn("role", ["owner", "manager"]).forUpdate().first();
+    if (!role) throw forbidden("Only owners and managers can rename a household.", "not-manager");
+
+    const { name } = validateHousehold(input || {});
+    await lockResident(trx, owner.resident_id);
+    if (await ownsHouseholdNamed(trx, owner.resident_id, name, id)) {
+      const message = "The owner already owns a household with this name";
+      throw conflict(message, "duplicate-household-name", { name: message });
+    }
+    await trx("household").where({ id }).update({ name });
+    const { nickname } = await trx("housemate").where({ id: housemateId }).first("nickname");
+    await audit(trx, { entity: "household", entityId: id, actorId: residentId, householdId: id,
+      operation: "update", action: `Renamed household to ${quoted(name)}` });
+    return { id: String(id), name: nickname || name, originalName: name, nickname: nickname || "" };
   });
 }
 
@@ -161,7 +177,7 @@ async function getHousehold(householdId, residentId) {
   const household = await database("household as hh")
     .join("housemate as h", "h.household_id", "hh.id")
     .where({ "hh.id": id, "h.resident_id": residentId })
-    .select("hh.*", "h.nickname")
+    .select("hh.id", "hh.name", "h.nickname")
     .first();
   const [members, taskRows] = await Promise.all([
     listMembers(id),
@@ -172,7 +188,6 @@ async function getHousehold(householdId, residentId) {
     name: household.nickname || household.name,
     originalName: household.name,
     nickname: household.nickname || "",
-    description: household.description || "",
     meId: String(residentId),
     members,
     tasks: taskRows.map(toTask)
@@ -246,6 +261,7 @@ module.exports = {
   ownsHouseholdNamed,
   lockResident,
   createHousehold,
+  renameHousehold,
   getHousehold,
   setNickname,
   listMyMemberships,

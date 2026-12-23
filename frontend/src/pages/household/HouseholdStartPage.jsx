@@ -8,7 +8,6 @@ import {
   createHousehold,
   getInvitation,
   joinWithCode,
-  HOUSEHOLD_DESCRIPTION_MAX,
   HOUSEHOLD_NAME_MAX,
   validateHousehold
 } from "../../api/households";
@@ -43,7 +42,6 @@ function Tabs({ mode }) {
 function CreateForm({ onDone }) {
   const { user } = useResident();
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -53,7 +51,7 @@ function CreateForm({ onDone }) {
     setFailed(false);
 
     // US1 5a / 5b
-    const fieldErrors = validateHousehold(name, description);
+    const fieldErrors = validateHousehold(name);
     setErrors(fieldErrors);
     if (Object.keys(fieldErrors).length > 0) {
       return;
@@ -61,7 +59,7 @@ function CreateForm({ onDone }) {
 
     setBusy(true);
     try {
-      const household = await createHousehold(user, name, description);
+      const household = await createHousehold(user, name);
       onDone(household, "created");
     } catch (createError) {
       if (createError.fields) {
@@ -88,20 +86,6 @@ function CreateForm({ onDone }) {
           error={errors.name}
         >
           <input type="text" value={name} maxLength={HOUSEHOLD_NAME_MAX} onChange={(event) => setName(event.target.value)} placeholder="e.g. Flat Vinohrady" />
-        </FormField>
-        <FormField
-          id="household-description"
-          label="Description"
-          hint={`Optional, up to ${HOUSEHOLD_DESCRIPTION_MAX} characters.`}
-          error={errors.description}
-        >
-          <textarea
-            rows={3}
-            value={description}
-            maxLength={HOUSEHOLD_DESCRIPTION_MAX}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="e.g. Third floor, the door with the blue mat"
-          />
         </FormField>
         <div className="hk-note">
           <img src={membersIcon} alt="" />

@@ -122,7 +122,7 @@ function RoleSheet({ open, member, isSelf, householdId, householdName, assignedC
                   ? `${plural(assignedCount, "task")} assigned to them now ${assignedCount === 1 ? "becomes" : "become"} Available again.`
                   : "They have no tasks to do here right now."}
               </li>
-              <li>Their completed tasks and cookies stay in the history under their name.</li>
+              <li>Their completed tasks and cookies stay under their name.</li>
               <li>You can invite them again later.</li>
             </ul>
             <div className="hk-sheet__actions hk-sheet__actions--two">

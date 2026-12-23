@@ -72,13 +72,13 @@ test("HK-279: a housemate can nickname the household from the switcher", async (
   expect(await screen.findByRole("button", { name: /Set nickname for My Home/i })).toBeInTheDocument();
 });
 
-test("HK-264: header shows own cookies in the current household and links to own profile", async () => {
+test("HK-264: header shows own cookies in the current household and links to tasks", async () => {
   mockClerk.isSignedIn = true;
   window.localStorage.setItem("homekeeper.currentHouseholdId", "hh-private-drive");
   renderAt("/tasks");
   await settle();
 
   const cookies = screen.getByRole("link", { name: /Your cookies in Private Drive No\. 4: 64/ });
-  expect(cookies).toHaveAttribute("href", "/history?view=mine");
+  expect(cookies).toHaveAttribute("href", "/tasks");
   expect(screen.getByRole("link", { name: "Your profile" })).toHaveAttribute("href", "/profile");
 });

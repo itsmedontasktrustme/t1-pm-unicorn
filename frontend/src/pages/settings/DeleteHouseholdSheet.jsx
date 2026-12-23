@@ -68,7 +68,7 @@ function DeleteHouseholdSheet({ open, household, otherCount, onClose, onDeleted 
             ? `${plural(otherCount, "other housemate")} ${otherCount === 1 ? "loses" : "lose"} access. They keep their other households.`
             : "You are the only housemate, nobody else is affected."}
         </li>
-        <li>Its completed tasks and cookies disappear from everyone’s history.</li>
+        <li>Everyone loses access to its completed tasks and cookies.</li>
       </ul>
       <form onSubmit={submit} noValidate>
         <FormField id="delete-household-name" label="Type the household name to confirm" error={fieldError}>

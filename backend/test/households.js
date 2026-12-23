@@ -30,7 +30,8 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
 
   describe("US1 create", () => {
     it("creates the household; the creator is owner and manager", async () => {
-      expect(household).to.include({ name: "The Burrow", description: "Ottery St Catchpole" });
+      expect(household.name).to.equal("The Burrow");
+      expect(household).not.to.have.property("description");
 
       const res = await owner.get(`/api/households/${household.id}`);
       expect(res).to.have.status(200);
@@ -46,12 +47,6 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
         expect(res.body).to.include({ code: "invalid", error: "Please enter a household name (max 20 characters)" });
         expect(res.body.fields).to.have.property("name");
       }
-    });
-
-    it("allows a description of at most 255 characters", async () => {
-      const res = await owner.post("/api/households", { name: "Shell Cottage", description: "x".repeat(256) });
-      expect(res).to.have.status(400);
-      expect(res.body.fields).to.deep.equal({ description: "The description can have at most 255 characters" });
     });
 
     it("requires names to be unique per owner, ignoring case and outer whitespace", async () => {
@@ -134,6 +129,45 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
       expect(res).to.have.status(400);
       expect(res.body.fields).to.deep.equal({ nickname: "The nickname can have at most 20 characters" });
     });
+  });
+});
+
+describe("Rename household", () => {
+  requireDatabase();
+  let owner, manager, member, outsider, path;
+
+  beforeEach(async () => {
+    owner = await signIn("Owner");
+    manager = await signIn("Manager");
+    member = await signIn("Member");
+    outsider = await signIn("Outsider");
+    const { id } = (await owner.post("/api/households", { name: "Home" })).body.household;
+    path = `/api/households/${id}`;
+    await addMember(id, manager, { roles: ["manager"] });
+    await addMember(id, member);
+  });
+
+  it("allows owners and managers to change the shared name while preserving nicknames", async () => {
+    expect(await owner.patch(path, { name: "HOME" })).to.have.status(200);
+    await manager.patch(`${path}/nickname`, { nickname: "Private" });
+    const result = await manager.patch(path, { name: "  Cottage " });
+    expect(result.body.household).to.include({ name: "Private", originalName: "Cottage" });
+    expect((await member.get(path)).body.household.name).to.equal("Cottage");
+  });
+
+  it("rejects ordinary members and hides the household from outsiders", async () => {
+    expect(await member.patch(path, { name: "Other" })).to.have.status(403);
+    expect(await outsider.patch(path, { name: "Other" })).to.have.status(404);
+    expect((await owner.get(path)).body.household.name).to.equal("Home");
+  });
+
+  it("applies creation rules using the owner's households for manager renames", async () => {
+    for (const name of ["   ", "x".repeat(21), null]) {
+      expect(await owner.patch(path, { name })).to.have.status(400);
+    }
+    await owner.post("/api/households", { name: "Cottage" });
+    expect(await manager.patch(path, { name: " cottage " })).to.have.status(409);
+    expect((await owner.get(path)).body.household.name).to.equal("Home");
   });
 });
 

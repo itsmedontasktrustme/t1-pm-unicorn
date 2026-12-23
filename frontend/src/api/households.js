@@ -6,11 +6,10 @@
  * Connected to the backend:
  *   HK-64 Create household · HK-61 Household view · HK-67 Resident / housemate profile
  *   HK-52 Roles · HK-273 Invitations (7 days, single use, joining makes a housemate straight away)
- *   HK-88 / HK-91 History overview (completed tasks and cookies)
  *   HK-278 Leaving, removing a housemate, deleting a household and the account (Business Rules 1.5, 1.6, BR-RES-08…12)
  *
  * Shapes:
- *   Household  { id, name, description, meId, members: Member[], tasks: Task[] }
+ *   Household  { id, name, originalName, nickname, meId, members: Member[], tasks: Task[] }
  *              meId = id of the signed-in resident among the members (compare with it, not with the Clerk id)
  *   Member     { id, name, roles: ("owner"|"manager"|"housemate")[], cookies }
  *   Task       { id, title, description, assigneeId|null, assigneeName|null,
@@ -210,58 +209,56 @@ export async function listMyHouseholds(user) {
 }
 
 export const HOUSEHOLD_NAME_MAX = 20;
-export const HOUSEHOLD_DESCRIPTION_MAX = 255;
 export const HOUSEHOLD_MESSAGES = {
   name: "Please enter a household name (max 20 characters)",
-  description: "The description can have at most 255 characters",
   duplicateName: "You already own a household with this name",
   nickname: "The nickname can have at most 20 characters"
 };
 
 /** US1 5a / 5b: texts per field, empty object when the household can be created. */
-export function validateHousehold(name, description = "") {
+export function validateHousehold(name) {
   const fields = {};
-  const trimmed = (name || "").trim();
+  const trimmed = typeof name === "string" ? name.trim() : "";
   if (!trimmed || trimmed.length > HOUSEHOLD_NAME_MAX) {
     fields.name = HOUSEHOLD_MESSAGES.name;
-  }
-  if ((description || "").trim().length > HOUSEHOLD_DESCRIPTION_MAX) {
-    fields.description = HOUSEHOLD_MESSAGES.description;
   }
   return fields;
 }
 
+function ownsHouseholdNamed(data, ownerId, name, exceptId) {
+  return data.households.some((item) =>
+    item.id !== exceptId &&
+    item.members.some((member) => member.id === ownerId && member.roles.includes("owner")) &&
+    item.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase()
+  );
+}
+
 /** US1: create a household; the creator becomes owner and manager. */
-export async function createHousehold(user, name, description = "") {
+export async function createHousehold(user, name) {
   if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "POST", "/households", { name, description })).household;
+    return (await request(user, "POST", "/households", { name })).household;
   }
 
-  const fields = validateHousehold(name, description);
+  const fields = validateHousehold(name);
   if (Object.keys(fields).length > 0) {
-    throw new ApiError("invalid", fields.name || fields.description, 400, fields);
+    throw new ApiError("invalid", fields.name, 400, fields);
   }
   const trimmed = name.trim();
 
   const resident = residentOf(user);
   const data = load();
-  const duplicate = data.households.some((item) =>
-    item.members.some((member) => member.id === resident.id && member.roles.includes("owner")) &&
-    item.name.trim().toLocaleLowerCase() === trimmed.toLocaleLowerCase()
-  );
-  if (duplicate) {
+  if (ownsHouseholdNamed(data, resident.id, trimmed)) {
     throw new ApiError("duplicate-household-name", HOUSEHOLD_MESSAGES.duplicateName, 409, { name: HOUSEHOLD_MESSAGES.duplicateName });
   }
   const household = {
     id: `hh-${Date.now().toString(36)}`,
     name: trimmed,
-    description: (description || "").trim(),
     members: [{ id: resident.id, name: resident.name, roles: ["owner", "manager"], cookies: 0 }],
     tasks: []
   };
   data.households.push(household);
   save(data);
-  return delay({ id: household.id, name: household.name, description: household.description });
+  return delay(householdSummary(household, resident.id));
 }
 
 export const INVITATION_MESSAGES = {
@@ -368,6 +365,26 @@ export async function getHousehold(user, householdId) {
     throw new ApiError("not-found", "Household not found.");
   }
   return delay({ ...household, ...householdSummary(household, id), meId: id });
+}
+
+export async function renameHousehold(user, householdId, name) {
+  if (!USE_PLACEHOLDER_API) {
+    return (await request(user, "PATCH", `/households/${encodeURIComponent(householdId)}`, { name })).household;
+  }
+  const { data, household, me } = memberContext(user, householdId);
+  if (!me.roles.includes("owner") && !me.roles.includes("manager")) {
+    throw new ApiError("not-manager", "Only owners and managers can rename a household.", 403);
+  }
+  const fields = validateHousehold(name);
+  if (fields.name) throw new ApiError("invalid", fields.name, 400, fields);
+  const owner = household.members.find((member) => member.roles.includes("owner"));
+  if (ownsHouseholdNamed(data, owner.id, name, householdId)) {
+    const message = "The owner already owns a household with this name";
+    throw new ApiError("duplicate-household-name", message, 409, { name: message });
+  }
+  household.name = name.trim();
+  save(data);
+  return delay(householdSummary(household, me.id));
 }
 
 /** HK-279: set the current resident's private household nickname. Blank clears it. */
@@ -495,12 +512,7 @@ export async function changeRole(user, householdId, memberId, action) {
     if (target.id === me.id) {
       throw new ApiError("hand-over-first", "Hand over the owner role to another housemate first");
     }
-    const duplicateOwnerName = data.households.some((item) =>
-      item.id !== household.id &&
-      item.name.trim().toLocaleLowerCase() === household.name.trim().toLocaleLowerCase() &&
-      item.members.some((member) => member.id === target.id && member.roles.includes("owner"))
-    );
-    if (duplicateOwnerName) {
+    if (ownsHouseholdNamed(data, target.id, household.name, household.id)) {
       throw new ApiError("duplicate-household-name", "The new owner already owns a household with this name", 409);
     }
     target.roles = ["owner", "manager"];
@@ -564,79 +576,6 @@ export async function getMemberProfile(user, householdId, memberId) {
       done: completed.length,
       doneThisWeek: completed.filter((task) => new Date(task.completedAt).getTime() >= weekAgo).length
     }
-  });
-}
-
-function nameOf(household, memberId) {
-  if (!memberId) {
-    return "No assignee";
-  }
-  const person = [...household.members, ...(household.former || [])].find((member) => member.id === memberId);
-  return person?.name || "Former housemate";
-}
-
-/**
- * US10 steps 2–5 (HK-90): completed tasks of one household, newest first, with assignee,
- * who marked it done and cookies, plus every housemate's total cookies.
- */
-export async function listHouseholdHistory(user, householdId) {
-  if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "GET", `/households/${encodeURIComponent(householdId)}/history`)).history;
-  }
-  const { id } = residentOf(user);
-  const household = load().households.find((item) => item.id === householdId);
-
-  if (!household || !isMember(household, id)) {
-    await delay();
-    throw new ApiError("not-found", "Household not found.");
-  }
-
-  const completed = (household.completed || [])
-    .map((task) => ({
-      ...task,
-      assigneeName: nameOf(household, task.memberId),
-      markedByName: nameOf(household, task.markedById || task.memberId)
-    }))
-    .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
-
-  // BR-HH-55: residents who left still count with the cookies they got here.
-  const totals = [...household.members, ...(household.former || []).filter((person) => person.cookies > 0)]
-    .map((member) => ({ id: member.id, name: member.name, cookies: member.cookies }))
-    .sort((a, b) => b.cookies - a.cookies);
-
-  return delay({ meId: id, householdName: householdName(household, id), completed, totals });
-}
-
-/** US10 2a–2b (HK-87): the resident's own completed tasks and cookies across all households. */
-export async function listMyHistory(user) {
-  if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "GET", "/me/history")).history;
-  }
-  const { id } = residentOf(user);
-  const households = load().households.filter((household) => isMember(household, id));
-
-  const perHousehold = households.map((household) => ({
-    ...householdSummary(household, id),
-    cookies: household.members.find((member) => member.id === id).cookies
-  }));
-
-  const completed = households
-    .flatMap((household) =>
-      (household.completed || [])
-        .filter((task) => task.memberId === id)
-        .map((task) => ({
-          ...task,
-          householdName: householdName(household, id),
-          markedByName: nameOf(household, task.markedById || task.memberId)
-        }))
-    )
-    .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
-
-  return delay({
-    meId: id,
-    totalCookies: perHousehold.reduce((sum, item) => sum + item.cookies, 0),
-    perHousehold,
-    completed
   });
 }
 
