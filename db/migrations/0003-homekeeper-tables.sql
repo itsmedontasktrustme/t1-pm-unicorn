@@ -14,10 +14,6 @@ ALTER TABLE resident
   ADD COLUMN IF NOT EXISTS email VARCHAR(255) NULL AFTER name;
 CREATE UNIQUE INDEX IF NOT EXISTS resident_auth_user ON resident (auth_user_id);
 
--- Household name max 20, description max 255 characters (US1) — checked by the backend.
-ALTER TABLE household
-  ADD COLUMN IF NOT EXISTS description VARCHAR(255) NULL AFTER name;
-
 -- Membership of a resident in a household. "invitee" = joined with a code, waiting for the owner.
 CREATE TABLE IF NOT EXISTS housemate (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

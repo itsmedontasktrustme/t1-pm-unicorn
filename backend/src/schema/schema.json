@@ -3,7 +3,7 @@
   "info": {
     "title": "Homekeeper REST API",
     "version": "2.0.0",
-    "description": "API for managing residents, households, housemates, invitations and tasks. Matches the implementation in main (8a0314e, 8 Dec 2026), including PR 16, HK-283 and the audit service (#19) (HK-286). Every successful call returns 200 with {\"ok\": true, ...}; errors return {\"ok\": false, \"code\", \"error\"}. Operations with \"x-status\": \"planned\" are agreed but not implemented yet."
+    "description": "API for managing residents, households, housemates, invitations and tasks."
   },
   "servers": [
     {
@@ -612,8 +612,7 @@
                 "$ref": "#/components/schemas/HouseholdInput"
               },
               "example": {
-                "name": "Pařezová chaloupka",
-                "description": "Chaloupka v mechu a kapradí"
+                "name": "Pařezová chaloupka"
               }
             }
           }
@@ -645,8 +644,7 @@
                     "id": "1001",
                     "name": "Pařezová chaloupka",
                     "originalName": "Pařezová chaloupka",
-                    "nickname": "",
-                    "description": "Chaloupka v mechu a kapradí"
+                    "nickname": ""
                   }
                 }
               }
@@ -726,9 +724,9 @@
         "tags": [
           "Household"
         ],
-        "summary": "Edit name and description",
+        "summary": "Rename a household",
         "operationId": "updateHousehold",
-        "description": "**Planned, not implemented yet (Jira task to be created).** Only the owner edits the name and description; both fields are sent, the unchanged one with its current value. Same validation as creating (BR-HH-11, 12, 15).",
+        "description": "Only the owner or a manager can change the shared name. Private nicknames are preserved. Names must be unique per owner (409 on conflict).",
         "requestBody": {
           "required": true,
           "content": {
@@ -737,8 +735,7 @@
                 "$ref": "#/components/schemas/HouseholdInput"
               },
               "example": {
-                "name": "Chaloupka 2",
-                "description": "Chaloupka v mechu a kapradí"
+                "name": "Chaloupka 2"
               }
             }
           }
@@ -769,9 +766,8 @@
                   "household": {
                     "id": "1001",
                     "name": "Chaloupka 2",
-                    "originalName": "Pařezová chaloupka",
-                    "nickname": "",
-                    "description": "Chaloupka v mechu a kapradí"
+                    "originalName": "Chaloupka 2",
+                    "nickname": ""
                   }
                 }
               }
@@ -791,10 +787,11 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
-        },
-        "x-status": "planned",
-        "x-jira": "Jira task to be created"
+        }
       },
       "delete": {
         "tags": [
@@ -2779,14 +2776,6 @@
             "minLength": 1,
             "maxLength": 20,
             "description": "Trimmed; one owner cannot own two households with the same name (BR-HH-11)."
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 255,
-            "description": "Trimmed; empty is stored as null (BR-HH-12)."
           }
         }
       },
@@ -2815,10 +2804,6 @@
             "readOnly": true,
             "maxLength": 20,
             "description": "The signed-in resident's household nickname; empty when not set."
-          },
-          "description": {
-            "type": "string",
-            "description": "Empty string when not set."
           }
         }
       },

@@ -46,7 +46,7 @@ function LeaveSheet({ open, household, assignedCount, onClose, onLeft }) {
             ? `${plural(assignedCount, "task")} assigned to you now ${assignedCount === 1 ? "becomes" : "become"} Available again.`
             : "You have no tasks to do here right now."}
         </li>
-        <li>Your completed tasks and cookies stay in the household’s history.</li>
+        <li>Your completed tasks and cookies stay with the household.</li>
         <li>To come back, you need a new invitation code. You’ll join as a housemate without roles.</li>
       </ul>
       <div className="hk-sheet__actions hk-sheet__actions--two">

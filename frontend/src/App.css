@@ -57,7 +57,7 @@
   flex-shrink: 0;
 }
 
-/* Own cookies in the current household (HK-264); a link to History → Mine. */
+/* Own cookies in the current household (HK-264); a link to Tasks. */
 .points-pill {
   display: inline-flex;
   align-items: center;
@@ -167,10 +167,6 @@
   padding: var(--space-2) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
 }
 
-.nav-with-history {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
 .nav-button {
   display: flex;
   flex-direction: column;
@@ -266,8 +262,7 @@
     color: var(--color-text);
   }
 
-  .bottom-nav,
-  .nav-with-history {
+  .bottom-nav {
     grid-column: 1;
     grid-row: 2;
     position: static;

@@ -93,7 +93,7 @@ Never commit `backend/.env.local`, `audit/.env.local`, Clerk secrets, or databas
 | `sign-in` | first time the app sees a new Clerk session after Google sign-in | `POST /api/auth/sign-in` |
 | `sign-out` | the resident clicks *Sign out* on the profile page (before the session ends) | `POST /api/auth/sign-out` |
 
-Each event is written to the backend log (stdout) and to the database: `auth_log` (user, session, IP address, user agent; one row per session and event) and `history` (component `Auth`, shown in the resident's activity log). Sessions that only expire or are revoked in Clerk are not logged as a sign-out.
+Each event is written to the backend log (stdout) and to the database: `auth_log` (user, session, IP address, user agent; one row per session and event) and `history` (component `Auth`). Sessions that only expire or are revoked in Clerk are not logged as a sign-out.
 
 ## Database migrations
 

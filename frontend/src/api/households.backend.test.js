@@ -7,8 +7,7 @@ import {
   joinWithCode,
   getHousehold,
   getMemberProfile,
-  listHouseholdHistory,
-  listMyHistory,
+  renameHousehold,
   listMyHouseholds,
   listMyMemberships,
   setHouseholdNickname
@@ -31,8 +30,8 @@ test("HK-61 / HK-64 / HK-67: household functions call the backend", async () => 
   expect(request).toHaveBeenLastCalledWith(user, "GET", "/households");
 
   request.mockResolvedValueOnce({ household: { id: "2", name: "Shell Cottage" } });
-  await createHousehold(user, "Shell Cottage", "By the sea");
-  expect(request).toHaveBeenLastCalledWith(user, "POST", "/households", { name: "Shell Cottage", description: "By the sea" });
+  await createHousehold(user, "Shell Cottage");
+  expect(request).toHaveBeenLastCalledWith(user, "POST", "/households", { name: "Shell Cottage" });
 
   request.mockResolvedValueOnce({ household: { id: "2", meId: "7", members: [], tasks: [] } });
   await expect(getHousehold(user, "2")).resolves.toMatchObject({ meId: "7" });
@@ -73,12 +72,8 @@ test("HK-273: invitation functions call the backend", async () => {
   expect(request).toHaveBeenLastCalledWith(user, "POST", "/invitations/join", { code: "HK-7K2M-5P" });
 });
 
-test("HK-88 / HK-91: history functions call the backend", async () => {
-  request.mockResolvedValue({ history: { meId: "7" } });
-
-  await expect(listHouseholdHistory(user, "2")).resolves.toEqual({ meId: "7" });
-  expect(request).toHaveBeenLastCalledWith(user, "GET", "/households/2/history");
-
-  await listMyHistory(user);
-  expect(request).toHaveBeenLastCalledWith(user, "GET", "/me/history");
+test("renames the shared household", async () => {
+  request.mockResolvedValueOnce({ household: { id: "2", name: "Home" } });
+  await renameHousehold(user, "2", "Home");
+  expect(request).toHaveBeenLastCalledWith(user, "PATCH", "/households/2", { name: "Home" });
 });

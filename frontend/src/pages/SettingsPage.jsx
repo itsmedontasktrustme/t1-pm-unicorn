@@ -10,6 +10,7 @@ import useSignOut from "../logic/useSignOut";
 import DeleteAccountSheet from "./settings/DeleteAccountSheet";
 import DeleteHouseholdSheet from "./settings/DeleteHouseholdSheet";
 import LeaveSheet from "./settings/LeaveSheet";
+import RenameHouseholdSheet from "./settings/RenameHouseholdSheet";
 
 /*
  * Settings.
@@ -17,13 +18,17 @@ import LeaveSheet from "./settings/LeaveSheet";
  *   (BR-HH-52, explained up front) and can delete it (BR-HH-60, US12 "household settings").
  * - Account (HK-271, HK-278): sign out; delete the account (BR-RES-08).
  */
-function HouseholdCard({ household, me, onLeave, onDelete }) {
+function HouseholdCard({ household, me, onLeave, onDelete, onRename }) {
   const isOwner = me.roles.includes("owner");
   return (
     <section className="hk-card hk-settings__card" aria-labelledby="settings-household">
-      <h3 className="hk-card__title" id="settings-household">
-        {household.name}
-      </h3>
+      <div className="hk-settings__heading">
+        <h3 className="hk-card__title" id="settings-household">{household.name}</h3>
+        {onRename && (
+          <button type="button" className="hk-btn hk-btn--secondary" onClick={onRename}>Rename household</button>
+        )}
+      </div>
+      {household.nickname && <p className="hk-muted">Shared name: {household.originalName}</p>}
       <p className="hk-settings__roles">
         <span className="hk-muted">Your roles</span>
         <span className="hk-member__roles">
@@ -46,7 +51,7 @@ function HouseholdCard({ household, me, onLeave, onDelete }) {
         </>
       ) : (
         <>
-          <p className="hk-muted">You can leave this household. Your completed tasks and cookies stay in its history.</p>
+          <p className="hk-muted">You can leave this household. Your completed tasks and cookies stay with the household.</p>
           <div className="hk-card__actions hk-settings__actions">
             <button type="button" className="hk-btn hk-btn--danger-quiet" onClick={onLeave}>
               Leave household
@@ -64,7 +69,7 @@ function SettingsPage() {
   const navigate = useNavigate();
   const { current, households, refresh } = useCurrentHousehold();
   const [household, setHousehold] = useState(null);
-  const [sheet, setSheet] = useState(null); // "leave" | "delete" | "account"
+  const [sheet, setSheet] = useState(null);
   const [toast, setToast] = useState(null);
   const currentId = current?.id;
 
@@ -100,6 +105,7 @@ function SettingsPage() {
   };
 
   const me = household && household.id === currentId ? household.members.find((member) => member.id === household.meId) : null;
+  const canRename = me?.roles.includes("owner") || me?.roles.includes("manager");
 
   return (
     <div className="hk-household">
@@ -108,7 +114,13 @@ function SettingsPage() {
       </div>
       <div className="hk-settings">
         {me && (
-          <HouseholdCard household={household} me={me} onLeave={() => setSheet("leave")} onDelete={() => setSheet("delete")} />
+          <HouseholdCard
+            household={household}
+            me={me}
+            onLeave={() => setSheet("leave")}
+            onDelete={() => setSheet("delete")}
+            onRename={canRename ? () => setSheet("rename") : null}
+          />
         )}
         <section className="hk-card hk-settings__card" aria-labelledby="settings-account">
           <h3 className="hk-card__title" id="settings-account">
@@ -130,6 +142,14 @@ function SettingsPage() {
 
       {me && (
         <>
+          {canRename && sheet === "rename" && (
+            <RenameHouseholdSheet household={household} onClose={closeSheet} onSaved={(updated) => {
+              setHousehold((previous) => previous?.id === updated.id ? { ...previous, ...updated } : previous);
+              closeSheet();
+              refresh();
+              setToast(`Household renamed to ${updated.originalName}`);
+            }} />
+          )}
           <LeaveSheet
             open={sheet === "leave"}
             household={household}
