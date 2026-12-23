@@ -62,8 +62,8 @@ Given("housemate(s) {string} exist(s)", async function (aliasesCsv) {
     if (!householdId) {
       const household = this.getHousehold(hm.householdAlias);
       const [hhResult] = await this.db.execute(
-        "INSERT INTO household (name, description) VALUES (?, ?)",
-        [household.name, household.description || null]
+        "INSERT INTO household (name) VALUES (?)",
+        [household.name]
       );
       householdId = hhResult.insertId;
       this.householdIds.set(hm.householdAlias, householdId);

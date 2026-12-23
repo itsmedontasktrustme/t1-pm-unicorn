@@ -54,6 +54,7 @@ function HouseholdSwitcher() {
   const { user } = useResident();
   const { households, current, select, refresh } = useCurrentHousehold();
   const [editing, setEditing] = useState(false);
+  const [loadingNickname, setLoadingNickname] = useState(false);
   const [nickname, setNickname] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -63,14 +64,16 @@ function HouseholdSwitcher() {
   }
 
   const startEditing = async () => {
-    setNickname("");
+    setLoadingNickname(true);
     setError("");
-    setEditing(true);
     try {
       const household = await getHousehold(user, current.id);
       setNickname(household.nickname || "");
+      setEditing(true);
     } catch (loadError) {
       setError(loadError.message || "Could not load the nickname.");
+    } finally {
+      setLoadingNickname(false);
     }
   };
 
@@ -98,10 +101,12 @@ function HouseholdSwitcher() {
           <select
             className="brand-switcher"
             aria-label="Switch household"
+            disabled={loadingNickname || saving}
             value={current.id}
             onChange={(event) => {
               select(event.target.value);
               setEditing(false);
+              setError("");
             }}
           >
             {households.map((household) => (
@@ -111,10 +116,11 @@ function HouseholdSwitcher() {
             ))}
           </select>
         )}
-        <button type="button" className="brand-household__edit" aria-label={`Set nickname for ${current.name}`} onClick={startEditing}>
+        <button type="button" className="brand-household__edit" aria-label={`Set nickname for ${current.name}`} onClick={startEditing} disabled={loadingNickname || editing}>
           ✎
         </button>
       </div>
+      {!editing && error && <span className="brand-household__error" role="alert">{error}</span>}
       {editing && (
         <form className="brand-household__form" onSubmit={saveNickname} noValidate>
           <label htmlFor="household-nickname">Your nickname</label>
@@ -129,7 +135,7 @@ function HouseholdSwitcher() {
           <small>Blank uses the household’s original name.</small>
           {error && <span className="brand-household__error" role="alert">{error}</span>}
           <div>
-            <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="button" disabled={saving} onClick={() => { setEditing(false); setError(""); }}>Cancel</button>
             <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
           </div>
         </form>

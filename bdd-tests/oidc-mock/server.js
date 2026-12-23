@@ -33,7 +33,8 @@ async function body(req) {
 function tokenFor(user) {
   const now = Math.floor(Date.now() / 1000);
   const sessionId = `sess_mock_${++sessionCounter}`;
-  const header = base64url({ alg: "RS256", typ: "JWT", kid: "homekeeper-test" });
+  // Clerk's session token category, also used by audit/test/audit-auth.test.js.
+  const header = base64url({ alg: "RS256", typ: "JWT", kid: "homekeeper-test", cat: "cl_B7d4PD111AAA" });
   const payload = base64url({
     iss: "https://test.clerk.accounts.dev",
     azp: "http://localhost",

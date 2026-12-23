@@ -89,6 +89,7 @@ async function listMyHouseholds(residentId) {
     .join("housemate as h", "h.household_id", "hh.id")
     .where({ "h.resident_id": residentId })
     .orderBy("h.create_dt")
+    .orderBy("h.id")
     .select("hh.id", "hh.name", "h.nickname");
   return rows.map((row) => ({ id: String(row.id), name: row.nickname || row.name }));
 }

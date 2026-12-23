@@ -7,10 +7,10 @@ Feature: Housemate update
       | Resident 2 | Jana Nováková | Jana     | jane.newman@homekeeper.ci  |
       | Resident 3 | Tomáš Novák   | Tomáš    | tom.newman@homekeeper.ci   |
     And the following households:
-      | alias       | name          | description  |
-      | Household 1 | Novákovi      | Family house |
-      | Household 2 | Byt Vinohrady |              |
-      | Household 3 | Novákovi      | Second home  |
+      | alias       | name          |
+      | Household 1 | Novákovi      |
+      | Household 2 | Byt Vinohrady |
+      | Household 3 | Novákovi      |
     And the following housemates:
       | alias        | household   | resident   | nickname | roles          |
       | Housemate 1  | Household 1 | Resident 1 |          | owner, manager |

@@ -7,9 +7,9 @@ Feature: Household deletion
       | Resident 2 | Jana Nováková | jane.newman@homekeeper.ci  |
       | Resident 3 | Tomáš Novák   | tom.newman@homekeeper.ci   |
     And the following households:
-      | alias       | name          | description  |
-      | Household 1 | Novákovi      | Family house |
-      | Household 2 | Byt Vinohrady |              |
+      | alias       | name          |
+      | Household 1 | Novákovi      |
+      | Household 2 | Byt Vinohrady |
     And the following housemates:
       | alias       | household   | resident   | roles          |
       | Housemate 1 | Household 1 | Resident 1 | owner, manager |
@@ -38,7 +38,7 @@ Feature: Household deletion
     And message "This can’t be undone." is displayed
     And message "Its tasks and invitation code are deleted for everyone." is displayed
     And message "1 other housemate loses access. They keep their other households." is displayed
-    And message "Its completed tasks and cookies disappear from everyone’s history." is displayed
+    And message "Everyone loses access to its completed tasks and cookies." is displayed
     And button "Cancel" is displayed
     And button "Delete household" is displayed
     When "Resident 1" clicks "Cancel"

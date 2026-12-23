@@ -107,8 +107,9 @@ Then("the following audit records exist in Homekeeper:", async function (dataTab
 });
 
 Then("no domain audit records exist in Homekeeper", async function () {
+  // Browser activity and HTTP request logs are separate from backend domain changes.
   const [rows] = await this.db.execute(
-    "SELECT id, user_id, component, action, details FROM audit WHERE id > ? AND component != 'http' ORDER BY id ASC",
+    "SELECT id, user_id, component, action, details FROM audit WHERE id > ? AND source = 'backend' AND component != 'http' ORDER BY id ASC",
     [this.auditStartId]
   );
   expect(rows, `Expected no domain audit records (id > ${this.auditStartId}), but found: ${JSON.stringify(rows)}`).toHaveLength(0);

@@ -6,30 +6,27 @@ Feature: Household creation
       | Resident 1 | Petr Novák    |                  | peter.newman@homekeeper.ci |
       | Resident 2 | Jana Nováková |                  | jane.newman@homekeeper.ci  |
     And the following households:
-      | alias        | name                  | description                                                                                                                                                                                                                                                      |
-      | Household 1  | Novákovi              | Family house                                                                                                                                                                                                                                                     |
-      | Household 2  | Byt Vinohrady         |                                                                                                                                                                                                                                                                  |
-      | Household 3  | ' Dvořákovi '         | ' Holobyt edition '                                                                                                                                                                                                                                              |
-      | Household 4  | Chaloupka na venkově  |                                                                                                                                                                                                                                                                  |
-      | Household 5  | Chatrč v lese         | Útulná dřevěná chatrč na okraji hlubokého smrkového lesa, kde není slyšet ruch města. V létě tu voní smůla a borůvky, v zimě praská oheň v kachlových kamnech. Ideální místo pro klidné víkendy, dlouhé procházky po lesních stezkách a večerní čtení u svíčky.  |
-      | Household 6  | Dům s dloouhým názvem | Dům s dlouhým názvem, který má více než dvacet znaků, aby se otestovalo chování aplikace při zadávání příliš dlouhého názvu domácnosti.                                                                                                                          |
-      | Household 7  | Dům s dlhým popisem   | Dům s krátkým názvem, ale s velmi dlouhým popisem, který má více než dvě stě padesát pět znaků, aby se otestovalo chování aplikace při zadávání příliš dlouhého popisu domácnosti a ověřila se správná validace formuláře i backendu pro povolenou délku popisu. |
-      | Household 8  |                       | Dům bez názvu                                                                                                                                                                                                                                                    |
-      | Household 9  | '   '                 | Dům s názvem, který obsahuje pouze mezery, aby se otestovalo chování aplikace při zadávání názvu domácnosti, který je neplatný a skládá se pouze z bílých znaků.                                                                                                 |
-      | Household 10 | Novákovi              | Dům s duplicitním názvem                                                                                                                                                                                                                                         |
+      | alias        | name                  |
+      | Household 1  | Novákovi              |
+      | Household 2  | Byt Vinohrady         |
+      | Household 3  | ' Dvořákovi '         |
+      | Household 4  | Chaloupka na venkově  |
+      | Household 6  | Dům s dloouhým názvem |
+      | Household 8  |                       |
+      | Household 9  | '   '                 |
+      | Household 10 | Novákovi              |
     And the following housemates:
       | alias       | household    | resident   | roles          |
       | Housemate 1 | Household 1  | Resident 1 | owner, manager |
       | Housemate 2 | Household 2  | Resident 1 | owner, manager |
       | Housemate 3 | Household 3  | Resident 1 | owner, manager |
       | Housemate 4 | Household 4  | Resident 1 | owner, manager |
-      | Housemate 5 | Household 5  | Resident 1 | owner, manager |
       | Housemate 6 | Household 10 | Resident 2 | owner, manager |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
 
-  Scenario: Resident creates their first household with name and description
+  Scenario: Resident creates their first household from the welcome page
     Given residents "Resident 1" exist
     And "Resident 1" is signed in
     When "Resident 1" clicks "Create a household"
@@ -43,7 +40,7 @@ Feature: Household creation
       | Resident 1 | household | create    | Created household "{Household 1.name}" |
       | Resident 1 | housemate | create    | Joined as the owner and a manager   |
 
-  Scenario: Resident creates a household without description
+  Scenario: Resident creates a household from the creation URL
     Given residents "Resident 1" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/household/new"
@@ -57,7 +54,7 @@ Feature: Household creation
       | Resident 1 | household | create    | Created household "{Household 2.name}" |
       | Resident 1 | housemate | create    | Joined as the owner and a manager      |
 
-  Scenario: Leading and trailing whitespace in household name and description is trimmed
+  Scenario: Leading and trailing whitespace in the household name is trimmed
     Given residents "Resident 1" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/household/new"
@@ -81,19 +78,6 @@ Feature: Household creation
     And the following audit records exist in Homekeeper:
       | actor      | component | operation | action                                 |
       | Resident 1 | household | create    | Created household "{Household 4.name}" |
-      | Resident 1 | housemate | create    | Joined as the owner and a manager      |
-
-  Scenario: Resident creates a household with maximum allowed description length
-    Given residents "Resident 1" exist
-    And "Resident 1" is signed in
-    When "Resident 1" navigates to "/household/new"
-    And "Resident 1" creates household "Household 5"
-    Then "home" page is displayed
-    And households "Household 5" exist in Homekeeper
-    And housemates "Housemate 5" exist in Homekeeper
-    And the following audit records exist in Homekeeper:
-      | actor      | component | operation | action                                 |
-      | Resident 1 | household | create    | Created household "{Household 5.name}" |
       | Resident 1 | housemate | create    | Joined as the owner and a manager      |
 
   Scenario: Resident who already belongs to a household creates a second household
@@ -123,15 +107,6 @@ Feature: Household creation
     And "Resident 1" creates household "Household 6"
     Then message "Please enter a household name (max 20 characters)" is displayed
     And households "Household 6" do not exist in Homekeeper
-    And no domain audit records exist in Homekeeper
-
-  Scenario: Resident cannot create a household with too long description
-    Given residents "Resident 1" exist
-    And "Resident 1" is signed in
-    When "Resident 1" navigates to "/household/new"
-    And "Resident 1" creates household "Household 7"
-    Then message "The description can have at most 255 characters" is displayed
-    And households "Household 7" do not exist in Homekeeper
     And no domain audit records exist in Homekeeper
 
   Scenario: Resident cannot create a household with empty name

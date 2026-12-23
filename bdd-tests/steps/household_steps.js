@@ -16,19 +16,14 @@ async function submitHouseholdForm(world, residentAlias, householdAlias) {
   const household = world.getHousehold(householdAlias);
 
   const nameInput = world.page.locator("#household-name");
-  const descriptionInput = world.page.locator("#household-description");
 
   await expect(nameInput).toBeVisible();
 
   if (household.rawName.length > 20) {
     await nameInput.evaluate((el) => el.removeAttribute("maxlength"));
   }
-  if (household.rawDescription.length > 255) {
-    await descriptionInput.evaluate((el) => el.removeAttribute("maxlength"));
-  }
 
   await nameInput.fill(household.rawName);
-  await descriptionInput.fill(household.rawDescription);
   await world.page.getByRole("button", { name: "Create household" }).click();
 }
 
@@ -38,16 +33,12 @@ Given("the following households:", async function (dataTable) {
   for (const row of dataTable.hashes()) {
     const alias = row.alias.trim();
     const rawName = parseTableValue(row.name);
-    const rawDescription = parseTableValue(row.description);
     const trimmedName = rawName.trim();
-    const trimmedDescription = rawDescription.trim();
 
     this.households.set(alias, {
       alias,
       name: trimmedName,
-      description: trimmedDescription,
-      rawName,
-      rawDescription
+      rawName
     });
 
     if (trimmedName) {
@@ -67,8 +58,8 @@ Given("household(s) {string} exist(s)", async function (aliasesCsv) {
   for (const householdAlias of parseAliases(aliasesCsv)) {
     const household = this.getHousehold(householdAlias);
     const [hhResult] = await this.db.execute(
-      "INSERT INTO household (name, description) VALUES (?, ?)",
-      [household.name, household.description || null]
+      "INSERT INTO household (name) VALUES (?)",
+      [household.name]
     );
     this.householdIds.set(householdAlias, hhResult.insertId);
   }
@@ -111,26 +102,27 @@ Then("household(s) {string} exist(s) in Homekeeper", async function (aliasesCsv)
   for (const householdAlias of parseAliases(aliasesCsv)) {
     const household = this.getHousehold(householdAlias);
     const storedId = this.householdIds.get(householdAlias);
+    // Different owners can use the same name. A new alias must match a new row.
+    const knownIds = new Set(this.householdIds.values());
 
     let matchedRow = null;
     await expect
       .poll(async () => {
         const [rows] = storedId
           ? await this.db.execute(
-              "SELECT id, name, description FROM household WHERE id = ?",
+              "SELECT id, name FROM household WHERE id = ?",
               [storedId]
             )
           : await this.db.execute(
-              "SELECT id, name, description FROM household WHERE name = ? AND COALESCE(description, '') = ? ORDER BY id DESC LIMIT 1",
-              [household.name, household.description]
+              "SELECT id, name FROM household WHERE name = ? ORDER BY id DESC",
+              [household.name]
             );
-        matchedRow = rows[0] || null;
+        matchedRow = storedId ? rows[0] : rows.find((row) => !knownIds.has(row.id));
         return Boolean(matchedRow);
       })
       .toBe(true);
 
     expect(matchedRow.name).toBe(household.name);
-    expect(matchedRow.description || "").toBe(household.description);
 
     this.householdIds.set(householdAlias, matchedRow.id);
   }
@@ -173,9 +165,6 @@ Then("details of household {string} are displayed", async function (householdAli
   const household = this.getHousehold(householdAlias);
 
   await expect(this.page.locator(".hk-household__head h2")).toHaveText(household.name);
-  if (household.description) {
-    await expect(this.page.locator(".hk-household__description")).toHaveText(household.description);
-  }
   await expect(this.page.locator("#housemates-title")).toBeVisible();
 
   const switcher = this.page.getByLabel("Switch household");

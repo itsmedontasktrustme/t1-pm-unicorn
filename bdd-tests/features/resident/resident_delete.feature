@@ -7,9 +7,9 @@ Feature: Resident deletion
       | Resident 2 | Jana Nováková | jane.newman@homekeeper.ci  |
       | Resident 3 | Tomáš Novák   | tom.newman@homekeeper.ci   |
     And the following households:
-      | alias       | name          | description  |
-      | Household 1 | Novákovi      | Family house |
-      | Household 2 | Byt Vinohrady |              |
+      | alias       | name          |
+      | Household 1 | Novákovi      |
+      | Household 2 | Byt Vinohrady |
     And the following housemates:
       | alias       | household   | resident   | roles          |
       | Housemate 1 | Household 1 | Resident 1 | owner, manager |
@@ -39,7 +39,7 @@ Feature: Resident deletion
     And message "You’ll leave" is displayed
     And message "{Household 1.name}" is displayed
     And message "Tasks assigned to you there become Available again." is displayed
-    And message "Your completed tasks and cookies stay in their history under your nickname." is displayed
+    And message "Your completed tasks and cookies stay in those households under your nickname." is displayed
     And message "Your name and e-mail are deleted." is displayed
     And button "Cancel" is displayed
     And button "Delete account" is displayed
