@@ -726,7 +726,7 @@
         ],
         "summary": "Rename a household",
         "operationId": "updateHousehold",
-        "description": "Only the owner or a manager can change the shared name. Private nicknames are preserved. Names must be unique per owner (409 on conflict).",
+        "description": "Only the owner can change the shared name. Private nicknames are preserved. Names must be unique per owner (409 on conflict).",
         "requestBody": {
           "required": true,
           "content": {

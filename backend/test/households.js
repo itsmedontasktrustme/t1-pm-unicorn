@@ -147,26 +147,30 @@ describe("Rename household", () => {
     await addMember(id, member);
   });
 
-  it("allows owners and managers to change the shared name while preserving nicknames", async () => {
+  it("allows the owner to change the shared name while preserving nicknames", async () => {
     expect(await owner.patch(path, { name: "HOME" })).to.have.status(200);
     await manager.patch(`${path}/nickname`, { nickname: "Private" });
-    const result = await manager.patch(path, { name: "  Cottage " });
-    expect(result.body.household).to.include({ name: "Private", originalName: "Cottage" });
+    const result = await owner.patch(path, { name: "  Cottage " });
+    expect(result).to.have.status(200);
+    expect((await manager.get(path)).body.household).to.include({ name: "Private", originalName: "Cottage" });
     expect((await member.get(path)).body.household.name).to.equal("Cottage");
   });
 
-  it("rejects ordinary members and hides the household from outsiders", async () => {
+  it("rejects managers and ordinary members and hides the household from outsiders", async () => {
+    const denied = await manager.patch(path, { name: "Other" });
+    expect(denied).to.have.status(403);
+    expect(denied.body.code).to.equal("not-owner");
     expect(await member.patch(path, { name: "Other" })).to.have.status(403);
     expect(await outsider.patch(path, { name: "Other" })).to.have.status(404);
     expect((await owner.get(path)).body.household.name).to.equal("Home");
   });
 
-  it("applies creation rules using the owner's households for manager renames", async () => {
+  it("applies the owner's household creation rules to renames", async () => {
     for (const name of ["   ", "x".repeat(21), null]) {
       expect(await owner.patch(path, { name })).to.have.status(400);
     }
     await owner.post("/api/households", { name: "Cottage" });
-    expect(await manager.patch(path, { name: " cottage " })).to.have.status(409);
+    expect(await owner.patch(path, { name: " cottage " })).to.have.status(409);
     expect((await owner.get(path)).body.household.name).to.equal("Home");
   });
 });

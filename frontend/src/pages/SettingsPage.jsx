@@ -105,7 +105,7 @@ function SettingsPage() {
   };
 
   const me = household && household.id === currentId ? household.members.find((member) => member.id === household.meId) : null;
-  const canRename = me?.roles.includes("owner") || me?.roles.includes("manager");
+  const canRename = me?.roles.includes("owner");
 
   return (
     <div className="hk-household">

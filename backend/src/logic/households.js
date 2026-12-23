@@ -147,19 +147,15 @@ async function createHousehold(residentId, input) {
 async function renameHousehold(householdId, residentId, input) {
   const { householdId: id, housemateId } = await requireMembership(householdId, residentId);
   return database.transaction(async (trx) => {
-    // Lock the owner role first, as in changeRole, so hand-over cannot change whose names we check.
-    const owner = await trx("housemate_role as hr")
-      .join("housemate as h", "h.id", "hr.housemate_id")
-      .where({ "h.household_id": id, "hr.role": "owner" })
-      .forUpdate().first("h.resident_id");
-    if (!owner) throw notFound(MESSAGES.notFound);
-    const role = await trx("housemate_role").where({ housemate_id: housemateId })
-      .whereIn("role", ["owner", "manager"]).forUpdate().first();
-    if (!role) throw forbidden("Only owners and managers can rename a household.", "not-manager");
+    // Recheck and lock the caller's owner role against concurrent ownership transfers.
+    const owner = await trx("housemate_role")
+      .where({ housemate_id: housemateId, role: "owner" })
+      .forUpdate().first();
+    if (!owner) throw forbidden("Only the owner can rename a household.", "not-owner");
 
     const { name } = validateHousehold(input || {});
-    await lockResident(trx, owner.resident_id);
-    if (await ownsHouseholdNamed(trx, owner.resident_id, name, id)) {
+    await lockResident(trx, residentId);
+    if (await ownsHouseholdNamed(trx, residentId, name, id)) {
       const message = "The owner already owns a household with this name";
       throw conflict(message, "duplicate-household-name", { name: message });
     }
