@@ -117,9 +117,11 @@ Feature: Housemate update
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     And "Resident 1" sets housemate attribute "nickname" value to "{Housemate 1a.nickname}"
+    And "Resident 1" clicks "Save"
     Then housemates "Housemate 1a" exist in Homekeeper
     And message "{Housemate 1a.nickname}" is displayed
     When "Resident 1" sets housemate attribute "nickname" value to ""
+    And "Resident 1" clicks "Save"
     Then housemates "Housemate 1" exist in Homekeeper
     And details of household "Household 1" are displayed
 
@@ -130,6 +132,7 @@ Feature: Housemate update
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/home"
     And "Resident 1" sets housemate attribute "nickname" value to "{Housemate 1a.nickname}"
+    And "Resident 1" clicks "Save"
     Then housemates "Housemate 1a" exist in Homekeeper
     And message "{Housemate 1a.nickname}" is displayed
     When "Resident 1" signs out

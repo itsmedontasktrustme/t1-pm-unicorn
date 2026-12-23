@@ -99,18 +99,26 @@ Given("housemate(s) {string} exist(s)", async function (aliasesCsv) {
   }
 });
 
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 When("{string} sets housemate attribute {string} value to {string}", async function (residentAlias, attribute, rawValue) {
   this.getAccount(residentAlias);
   const value = this.resolvePlaceholders(rawValue);
 
   switch (attribute.trim().toLowerCase()) {
     case "nickname": {
-      await this.page.locator("button.brand-household__edit").click();
+      const form = this.page.locator(".brand-household__form");
+      if ((await form.count()) === 0 || !(await form.isVisible())) {
+        await this.page.locator("button.brand-household__edit").click();
+      }
       const input = this.page.locator("#household-nickname");
       await expect(input).toBeVisible();
+      if (value.length > 20) {
+        await input.evaluate((el) => el.removeAttribute("maxlength"));
+      }
       await input.fill(value);
-      await this.page.locator(".brand-household__form").getByRole("button", { name: "Save", exact: true }).click();
-      await expect(this.page.locator(".brand-household__form")).toHaveCount(0);
       break;
     }
     default:
@@ -118,25 +126,88 @@ When("{string} sets housemate attribute {string} value to {string}", async funct
   }
 });
 
+Then("household display name {string} in the menu", async function (rawExpected) {
+  const expectedName = this.resolvePlaceholders(rawExpected);
+  const switcher = this.page.getByLabel("Switch household");
+  const subtitle = this.page.locator(".brand-subtitle");
+
+  await expect(switcher.or(subtitle)).toBeVisible();
+  if ((await switcher.count()) > 0 && (await switcher.isVisible())) {
+    await expect(switcher.locator("option:checked")).toHaveText(expectedName);
+  } else {
+    await expect(subtitle).toHaveText(expectedName);
+  }
+
+  await expect(this.page.locator("button.brand-household__edit")).toHaveAttribute(
+    "aria-label",
+    `Set nickname for ${expectedName}`
+  );
+
+  const cookieCounter = this.page.locator("a.points-pill");
+  if ((await cookieCounter.count()) > 0 && (await cookieCounter.isVisible())) {
+    await expect(cookieCounter).toHaveAttribute(
+      "aria-label",
+      new RegExp(`^Your cookies in ${escapeRegex(expectedName)}:`)
+    );
+  }
+});
+
+Then("household display name {string} on the {string} page", async function (rawExpected, pageName) {
+  const expectedName = this.resolvePlaceholders(rawExpected);
+  const exactPattern = new RegExp(`^${escapeRegex(expectedName)}$`);
+
+  switch (pageName.trim().toLowerCase()) {
+    case "home":
+      await expect(this.page.locator(".hk-household__head h2")).toHaveText(expectedName);
+      break;
+    case "people":
+      await expect(this.page.locator(".hk-people__lead")).toHaveText(
+        `Housemates of ${expectedName} and their roles.`
+      );
+      break;
+    case "settings":
+      await expect(this.page.locator("#settings-household")).toHaveText(expectedName);
+      break;
+    case "profile":
+      await expect(this.page.locator(".hk-hh-row__name").filter({ hasText: exactPattern }).first()).toBeVisible();
+      break;
+    case "history":
+      await expect(this.page.locator(".hk-history__lead strong")).toHaveText(expectedName);
+      break;
+    case "my-history":
+      await expect(
+        this.page.locator(".hk-mine-total__split > span").filter({ hasText: new RegExp(`· ${escapeRegex(expectedName)}$`) }).first()
+      ).toBeVisible();
+      await expect(this.page.locator(".hk-hh-tag").filter({ hasText: exactPattern }).first()).toBeVisible();
+      break;
+    default:
+      throw new Error(`Unknown page "${pageName}" for household display name check.`);
+  }
+});
+
 Then("housemate(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) {
   for (const housemateAlias of parseAliases(aliasesCsv)) {
     const hm = this.getHousemate(housemateAlias);
     const { householdId, residentId } = await resolveHouseholdAndResident(this, hm);
+    const expectedRoles = [...hm.roles].sort();
 
-    const [rows] = await this.db.execute(
-      "SELECT id, nickname FROM housemate WHERE household_id = ? AND resident_id = ?",
-      [householdId, residentId]
-    );
-
-    expect(rows).toHaveLength(1);
-    expect(rows[0].nickname || "").toBe(hm.nickname);
-
-    const [roleRows] = await this.db.execute(
-      "SELECT role FROM housemate_role WHERE housemate_id = ?",
-      [rows[0].id]
-    );
-    const actualRoles = roleRows.map((row) => row.role).sort();
-    expect(actualRoles).toEqual([...hm.roles].sort());
+    await expect
+      .poll(async () => {
+        const [rows] = await this.db.execute(
+          "SELECT id, nickname FROM housemate WHERE household_id = ? AND resident_id = ?",
+          [householdId, residentId]
+        );
+        if (rows.length !== 1) return null;
+        const [roleRows] = await this.db.execute(
+          "SELECT role FROM housemate_role WHERE housemate_id = ?",
+          [rows[0].id]
+        );
+        return {
+          nickname: rows[0].nickname || "",
+          roles: roleRows.map((row) => row.role).sort()
+        };
+      })
+      .toEqual({ nickname: hm.nickname, roles: expectedRoles });
   }
 });
 

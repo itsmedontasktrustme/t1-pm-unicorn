@@ -13,6 +13,14 @@ Feature: Resident sign-in and registration
     And the following constants:
       | name           | value                               |
       | emailExistsUrl | /sign-in?status=email-exists&email= |
+    And the following households:
+      | alias       | name          | description  |
+      | Household 1 | Novákovi      | Family house |
+      | Household 2 | Byt Vinohrady |              |
+    And the following housemates:
+      | alias       | household   | resident   | roles          |
+      | Housemate 1 | Household 1 | Resident 1 | owner, manager |
+      | Housemate 2 | Household 2 | Resident 1 | owner, manager |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -38,6 +46,23 @@ Feature: Resident sign-in and registration
     And options "Create a household, Join with an invitation" are displayed
     And options "Go to my household" are not displayed
     And no domain audit records exist in Homekeeper
+
+  Scenario Outline: Existing resident who owns households signs into Homekeeper
+    Given residents "Resident 1" exist
+    And households "<households>" exist
+    And housemates "<housemates>" exist
+    When "Resident 1" signs in with Google
+    Then residents "Resident 1" exist in Homekeeper
+    And "welcome" page is displayed for resident "Resident 1"
+    And message "Where to next?" is displayed
+    And message "Pick up where you left off, or start something new." is displayed
+    And options "Go to my household, Create a household, Join with an invitation" are displayed
+    And no domain audit records exist in Homekeeper
+
+    Examples:
+      | households               | housemates               | comment             |
+      | Household 1              | Housemate 1              | Owns one household  |
+      | Household 1, Household 2 | Housemate 1, Housemate 2 | Owns two households |
 
 
   Scenario: Sign-in is logged once per session even after page reload

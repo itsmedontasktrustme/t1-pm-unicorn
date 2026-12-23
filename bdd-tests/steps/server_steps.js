@@ -61,10 +61,32 @@ Given("backend returns server error when loading household details", async funct
   });
 });
 
+Given("backend returns server error when loading household history", async function () {
+  await this.page.route(/\/api\/households\/\d+\/history$/, async (route) => {
+    if (route.request().method() === "GET") {
+      await route.abort("failed");
+      return;
+    }
+    await route.continue();
+  });
+});
+
+Given("backend returns server error when loading personal history", async function () {
+  await this.page.route("**/api/me/history", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.abort("failed");
+      return;
+    }
+    await route.continue();
+  });
+});
+
 When("backend recovers", async function () {
   await this.page.unroute("**/api/me/households");
+  await this.page.unroute("**/api/me/history");
   await this.page.unroute("**/api/households");
   await this.page.unroute(/\/api\/households\/\d+$/);
+  await this.page.unroute(/\/api\/households\/\d+\/history$/);
   await this.page.unroute("**/api/households/*/invitation");
   await this.page.unroute("**/api/invitations/join");
   await this.page.unroute("**/api/households/*/members/*/role");

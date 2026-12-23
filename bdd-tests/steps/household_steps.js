@@ -88,6 +88,15 @@ Given("{string} selects {string} in the household switcher", async function (res
   }
 });
 
+When("{string} selects option {string} in the household switcher", async function (residentAlias, rawLabel) {
+  this.getAccount(residentAlias);
+  const label = this.resolvePlaceholders(rawLabel);
+
+  const switcher = this.page.getByLabel("Switch household");
+  await expect(switcher).toBeVisible();
+  await switcher.selectOption({ label });
+});
+
 When("{string} creates household {string}", async function (residentAlias, householdAlias) {
   await submitHouseholdForm(this, residentAlias, householdAlias);
 });
@@ -159,6 +168,19 @@ Then("household switcher lists {string} and {string}", async function (firstAlia
   const optionTexts = await switcher.locator("option").allTextContents();
   expect(optionTexts).toContain(first.name);
   expect(optionTexts).toContain(second.name);
+});
+
+Then("household switcher displays names {string}", async function (namesCsv) {
+  const expectedNames = namesCsv
+    .split(",")
+    .map((item) => this.resolvePlaceholders(item.trim()))
+    .filter(Boolean);
+
+  const switcher = this.page.getByLabel("Switch household");
+  await expect(switcher).toBeVisible();
+  await expect
+    .poll(async () => (await switcher.locator("option").allTextContents()).map((t) => t.trim()))
+    .toEqual(expectedNames);
 });
 
 Then("details of household {string} are displayed", async function (householdAlias) {

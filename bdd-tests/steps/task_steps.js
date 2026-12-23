@@ -114,6 +114,7 @@ Given("the following tasks:", function (dataTable) {
     const uiStatus = (row.status || "").trim() || null;
     const dueRaw = (row["due date"] || row.due_date || row.due || "").trim() || null;
     const dueTimeRaw = (row["due time"] || row.due_time || "").trim() || null;
+    const completedRaw = (row["completed date"] || row.completed_date || "").trim() || null;
 
     this.tasks.set(alias, {
       alias,
@@ -127,6 +128,8 @@ Given("the following tasks:", function (dataTable) {
       dueRaw,
       dueTimeRaw,
       resolvedDue: buildDueDate(dueRaw, dueTimeRaw, tableNow),
+      completedRaw,
+      resolvedCompletedAt: completedRaw ? buildDueDate(completedRaw, "12:00", tableNow) : null,
       status: toDbStatus(uiStatus),
       uiStatus
     });
@@ -167,6 +170,7 @@ Given("(a )task(s) {string} exist(s)", async function (aliasesCsv) {
     const taskId = result.insertId;
     if (isDone) {
       const creditedCookies = task.creditedCookies ?? task.cookies;
+      const completedAt = task.resolvedCompletedAt || (task.completedRaw ? buildDueDate(task.completedRaw, "12:00") : new Date());
       const [completionResult] = await this.db.execute(
         `INSERT INTO task_completion (task_id, household_id, resident_id, cookies, due_dt, credited_cookies, completed_dt)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -177,7 +181,7 @@ Given("(a )task(s) {string} exist(s)", async function (aliasesCsv) {
           task.cookies,
           dueDate,
           creditedCookies,
-          new Date()
+          completedAt
         ]
       );
       await this.db.execute("UPDATE task SET completion_id = ? WHERE id = ?", [

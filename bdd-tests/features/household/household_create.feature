@@ -32,7 +32,7 @@ Feature: Household creation
     When "Resident 1" clicks "Create a household"
     And "Resident 1" creates household "Household 1"
     Then "home" page is displayed
-    And message "{Household 1.name} is ready!" is displayed
+    And message "{Household 1.name} is ready! You’re the owner and a manager. Invite the people you live with to get started." is displayed
     And households "Household 1" exist in Homekeeper
     And housemates "Housemate 1" exist in Homekeeper
     And the following audit records exist in Homekeeper:
@@ -46,7 +46,7 @@ Feature: Household creation
     When "Resident 1" navigates to "/household/new"
     And "Resident 1" creates household "Household 2"
     Then "home" page is displayed
-    And message "{Household 2.name} is ready!" is displayed
+    And message "{Household 2.name} is ready! You’re the owner and a manager. Invite the people you live with to get started." is displayed
     And households "Household 2" exist in Homekeeper
     And housemates "Housemate 2" exist in Homekeeper
     And the following audit records exist in Homekeeper:
@@ -89,7 +89,7 @@ Feature: Household creation
     And "Resident 1" clicks "+ Create or join another household"
     And "Resident 1" creates household "Household 2"
     Then "home" page is displayed
-    And message "{Household 2.name} is ready!" is displayed
+    And message "{Household 2.name} is ready! You’re the owner and a manager. Invite the people you live with to get started." is displayed
     And households "Household 1, Household 2" exist in Homekeeper
     And housemates "Housemate 2" exist in Homekeeper
     And household switcher lists "Household 1" and "Household 2"

@@ -24,6 +24,10 @@ async function getButtonScope(page) {
   if (dialog) {
     return dialog;
   }
+  const nicknameForm = page.locator(".brand-household__form");
+  if ((await nicknameForm.count()) > 0 && (await nicknameForm.isVisible())) {
+    return nicknameForm;
+  }
   const taskDetail = page.locator(".hk-tasks__detail");
   if ((await taskDetail.count()) > 0 && (await taskDetail.isVisible())) {
     return taskDetail;
