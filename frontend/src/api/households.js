@@ -371,14 +371,10 @@ export async function renameHousehold(user, householdId, name) {
   if (!USE_PLACEHOLDER_API) {
     return (await request(user, "PATCH", `/households/${encodeURIComponent(householdId)}`, { name })).household;
   }
-  const { data, household, me } = memberContext(user, householdId);
-  if (!me.roles.includes("owner") && !me.roles.includes("manager")) {
-    throw new ApiError("not-manager", "Only owners and managers can rename a household.", 403);
-  }
+  const { data, household, me } = ownerContext(user, householdId, "Only the owner can rename a household.");
   const fields = validateHousehold(name);
   if (fields.name) throw new ApiError("invalid", fields.name, 400, fields);
-  const owner = household.members.find((member) => member.roles.includes("owner"));
-  if (ownsHouseholdNamed(data, owner.id, name, householdId)) {
+  if (ownsHouseholdNamed(data, me.id, name, householdId)) {
     const message = "The owner already owns a household with this name";
     throw new ApiError("duplicate-household-name", message, 409, { name: message });
   }

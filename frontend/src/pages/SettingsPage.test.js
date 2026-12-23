@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import SettingsPage from "./SettingsPage";
 import { CurrentHouseholdProvider } from "../logic/CurrentHousehold";
-import { changeRole, getHousehold, resetPlaceholderData } from "../api/households";
+import { changeRole, getHousehold, renameHousehold, resetPlaceholderData } from "../api/households";
 
 jest.mock("@clerk/react", () => ({
   useUser: () => ({ isLoaded: false, isSignedIn: false, user: null }),
@@ -42,11 +42,16 @@ beforeEach(() => {
   resetPlaceholderData();
 });
 
-test.each(["owner", "manager"])("a household %s can rename the shared household", async (role) => {
+test("a manager cannot rename the household after handing over ownership", async () => {
   const user = { id: "dev-demo-resident" };
-  if (role === "manager") {
-    await changeRole(user, "hh-gryffindor", "demo-ron", "hand-over-owner");
-  }
+  await changeRole(user, "hh-gryffindor", "demo-ron", "hand-over-owner");
+  await renderSettings("hh-gryffindor");
+  expect(screen.getByText("Gryffindor Tower")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Rename household" })).not.toBeInTheDocument();
+  await expect(renameHousehold(user, "hh-gryffindor", "Other")).rejects.toMatchObject({ code: "not-owner" });
+});
+
+test("the owner can rename the shared household", async () => {
   await renderSettings("hh-gryffindor");
   userEvent.click(screen.getByRole("button", { name: "Rename household" }));
   const field = screen.getByLabelText("Household name");
