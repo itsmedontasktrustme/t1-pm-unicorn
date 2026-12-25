@@ -13,7 +13,7 @@ import RoleChips from "../../components/ui/RoleChips";
 
 /*
  * People tab (design HK-47 / HK-50):
- * - Manage invitations (Business Rules 1.3, HK-273) — owner: the household's valid code (7 days, single use),
+ * - Manage invitations (HK-293) — owner: all valid codes (7 days, single use),
  *   Invite resident / New code; everybody else: "Only the owner can invite residents to this household" (BR-INV-01).
  * - HK-51 Manage roles (US4) and HK-278 removing a housemate — owner: "Manage" on every housemate (RoleSheet).
  */
@@ -70,15 +70,15 @@ function Housemates({ household, userId, isOwner, renderAction }) {
   );
 }
 
-function Invitations({ invitation, onInvite, onCopy }) {
+function Invitations({ invitations, onInvite, onCopy }) {
   return (
     <section className="hk-card" aria-labelledby="invitations-heading">
       <h3 className="hk-card__title" id="invitations-heading">
         Invitations
       </h3>
 
-      {invitation ? (
-        <div className="hk-row">
+      {invitations.map((invitation) => (
+        <div className="hk-row" key={invitation.code}>
           <span className="hk-avatar hk-inv__kind" aria-hidden="true">
             #
           </span>
@@ -95,15 +95,14 @@ function Invitations({ invitation, onInvite, onCopy }) {
             Copy
           </button>
         </div>
-      ) : (
-        <p className="hk-muted">No valid invitation code.</p>
-      )}
+      ))}
+      {!invitations.length && <p className="hk-muted">No valid invitation code.</p>}
       <p className="hk-muted">
-        One code per household, valid 7 days and usable once. Whoever enters it becomes a housemate.
+        Send a different code to each person. Each code is valid for 7 days and can be used once.
       </p>
       <div className="hk-card__actions">
         <button type="button" className="hk-btn hk-btn--primary" onClick={onInvite}>
-          {invitation ? "New code" : "Invite resident"}
+          {invitations.length ? "New code" : "Invite resident"}
         </button>
       </div>
     </section>
@@ -133,7 +132,7 @@ function PeoplePage() {
   const { user } = useResident();
   const { current } = useCurrentHousehold();
   const [household, setHousehold] = useState(null);
-  const [invitation, setInvitation] = useState(null);
+  const [invitations, setInvitations] = useState([]);
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -160,10 +159,10 @@ function PeoplePage() {
       try {
         const data = await getHousehold(user, currentId);
         const me = data.members.find((member) => member.id === data.meId);
-        const state = me?.roles.includes("owner") ? await getInvitationState(user, currentId) : { invitation: null };
+        const state = me?.roles.includes("owner") ? await getInvitationState(user, currentId) : { invitations: [] };
         if (active) {
           setHousehold(data);
-          setInvitation(state.invitation);
+          setInvitations(state.invitations);
         }
       } catch (loadError) {
         if (active) {
@@ -234,7 +233,7 @@ function PeoplePage() {
           }
         />
         {isOwner ? (
-          <Invitations invitation={invitation} onInvite={() => setInviteOpen(true)} onCopy={copy} />
+          <Invitations invitations={invitations} onInvite={() => setInviteOpen(true)} onCopy={copy} />
         ) : (
           <OwnerOnlyInvitations ownerName={owner?.name} />
         )}
@@ -244,7 +243,6 @@ function PeoplePage() {
         <InviteSheet
           open={inviteOpen}
           householdId={household.id}
-          hasCode={Boolean(invitation)}
           onClose={closeInvite}
           onCreated={reload}
           onCopy={copy}

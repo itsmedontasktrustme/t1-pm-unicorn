@@ -39,14 +39,42 @@ describe("Invitations (Business Rules 1.3, HK-273)", () => {
       expect((await state(owner)).body.invitation.code).to.equal(code);
     });
 
-    it("BR-INV-10 / 12: a new code replaces the previous one, which stays as a record", async () => {
+    it("HK-293: new codes coexist, and using one leaves the others valid", async () => {
       const first = (await invite(owner)).body.invitation.code;
-      const second = (await invite(owner)).body.invitation.code;
-
-      expect((await luna.get(`/api/invitations/${first}`)).body.code).to.equal("invitation-invalid");
-      expect(await luna.get(`/api/invitations/${second}`)).to.have.status(200);
+      const batch = (await invite(owner, { count: 2 })).body;
+      expect(batch.invitations).to.have.length(2);
+      expect(batch.invitation).to.deep.equal(batch.invitations[0]);
+      const [third, second] = batch.invitations.map(({ code }) => code);
+      const codes = async () => (await state(owner)).body.invitations.map(({ code }) => code);
+      expect(await codes()).to.deep.equal([third, second, first]);
+      expect(await luna.get(`/api/invitations/${first}`)).to.have.status(200);
+      expect(await join(luna, first)).to.have.status(200);
+      expect(await codes()).to.deep.equal([third, second]);
+      const ron = await signIn("Ron Weasley");
+      expect(await join(ron, third)).to.have.status(200);
+      expect(await codes()).to.deep.equal([second]);
       expect((await state(owner)).body.invitation.code).to.equal(second);
-      expect(await database("invitation").where({ household_id: household.id })).to.have.length(2);
+    });
+
+    it("HK-293: rejects invalid counts without creating codes", async () => {
+      for (const count of [0, 11, 1.5, "2", null]) {
+        expect(await invite(owner, { count })).to.have.status(400);
+      }
+      expect((await state(owner)).body.invitations).to.deep.equal([]);
+      expect((await invite(owner, { count: 10 })).body.invitations).to.have.length(10);
+    });
+
+    it("HK-293: excludes superseded, expired and used codes even after the user is deleted", async () => {
+      const [old, expired, used, active] = (await invite(owner, { count: 4 })).body.invitations;
+      await database("invitation").where({ code: old.code }).update({ superseded: true });
+      await database("invitation").where({ code: expired.code }).update({ expiration_dt: new Date(Date.now() - DAY) });
+      await join(luna, used.code);
+      await database("resident").where({ id: luna.id }).delete();
+      expect((await state(owner)).body.invitations.map((item) => item.code)).to.deep.equal([active.code]);
+      for (const { code } of [old, expired, used]) {
+        expect(await owner.get(`/api/invitations/${code}`)).to.have.status(404);
+        expect(await join(owner, code)).to.have.status(404);
+      }
     });
 
     it("BR-INV-01: only the owner can invite", async () => {
@@ -105,7 +133,7 @@ describe("Invitations (Business Rules 1.3, HK-273)", () => {
       expect(Number(count)).to.equal(2);
     });
 
-    it("BR-INV-06: unknown, expired or replaced codes are rejected", async () => {
+    it("BR-INV-06: unknown or expired codes are rejected", async () => {
       await database("invitation").where({ code }).update({ expiration_dt: new Date(Date.now() - 1000) });
       for (const value of [code, "HK-0000-00", ""]) {
         const res = await join(luna, value);

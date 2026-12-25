@@ -16,7 +16,7 @@
  *                due: ISO date-time|null, cookies, status: "available"|"assigned"|"done", creditedCookies,
  *                completedAt, markedById }  — see api/tasks.js
  *   Invitation { code, householdId, householdName, invitedBy, memberCount, expiresAt }  — preview of a code (US3)
- *   InvitationState { invitation: { code, expiresAt }|null }  — owner; codes are 7 days, single use (BR-INV)
+ *   InvitationState { invitations: [{ code, expiresAt }] } — owner, newest first (HK-293)
  *   Membership { id, name, roles, cookies }  — one per household of the resident
  *   CompletedTask { id, title, memberId, markedById, completedAt: ISO, cookies }
  *   AccountDeletion { blocking: {id, name}[], deleted: {id, name}[], left: {id, name}[] }  — preview (BR-RES-08…11)
@@ -30,6 +30,7 @@ const STORAGE_KEY = "homekeeper.placeholder.households.v8";
 // Simulated network latency so loading states are visible; none in tests.
 const LATENCY_MS = process.env.NODE_ENV === "test" ? 0 : 350;
 const INVITATION_VALID_DAYS = 7;
+export const MAX_INVITATION_BATCH = 10;
 
 
 function daysFromNow(days) {
@@ -135,7 +136,6 @@ function demoData() {
     ],
     invitations: [
       // Demo codes to try the join flow: one valid, one expired (US3 3a).
-      // Codes in the order they were created; only the latest of a household can be valid (BR-INV-10).
       { code: "HK-4F9Q-2B", householdId: "hh-private-drive", invitedBy: "Vernon D.", expiresAt: daysFromNow(-2) },
       { code: "HK-7K2M-5P", householdId: "hh-private-drive", invitedBy: "Vernon D.", expiresAt: daysFromNow(INVITATION_VALID_DAYS) },
       { code: "HK-Q3T8-1X", householdId: "hh-gryffindor", invitedBy: "Harry Potter", expiresAt: daysFromNow(2) },
@@ -275,26 +275,15 @@ function normalizeCode(code) {
   return body.length === 6 ? `HK-${body.slice(0, 4)}-${body.slice(4)}` : String(code || "").trim().toUpperCase();
 }
 
-/** The latest invitation of a household; only that one can be valid (BR-INV-10). */
-function latestInvitation(data, householdId) {
-  const own = data.invitations.filter((item) => item.householdId === householdId);
-  return own[own.length - 1] || null;
-}
-
-function isValidInvitation(data, invitation) {
-  return (
-    Boolean(invitation) &&
-    !invitation.usedBy &&
-    new Date(invitation.expiresAt) > new Date() &&
-    latestInvitation(data, invitation.householdId) === invitation
-  );
+function isValidInvitation(invitation) {
+  return !invitation.usedBy && !invitation.usedAt && new Date(invitation.expiresAt) > new Date();
 }
 
 function findValidInvitation(data, code) {
   const normalized = normalizeCode(code);
   const invitation = data.invitations.find((item) => item.code === normalized);
   const household = invitation && data.households.find((item) => item.id === invitation.householdId);
-  if (!household || !isValidInvitation(data, invitation)) {
+  if (!household || !isValidInvitation(invitation)) {
     throw new ApiError("invitation-invalid", INVITATION_MESSAGES.invalid, 404);
   }
   return { invitation, household };
@@ -428,35 +417,40 @@ function ownerContext(user, householdId, deniedMessage) {
   return { data, household, me };
 }
 
-/** BR-INV-04: the owner sees the household's valid code with its expiry date (null when there is none). */
+/** HK-293: all valid codes for this household, newest first. */
 export async function getInvitationState(user, householdId) {
   if (!USE_PLACEHOLDER_API) {
     return request(user, "GET", `/households/${encodeURIComponent(householdId)}/invitation`);
   }
   const { data, household } = ownerContext(user, householdId, INVITATION_MESSAGES.onlyOwner);
-  const latest = latestInvitation(data, household.id);
-  return delay({ invitation: isValidInvitation(data, latest) ? { code: latest.code, expiresAt: latest.expiresAt } : null });
+  const invitations = data.invitations
+    .filter((item) => item.householdId === household.id && isValidInvitation(item))
+    .reverse()
+    .map(({ code, expiresAt }) => ({ code, expiresAt }));
+  return delay({ invitations, invitation: invitations[0] || null });
 }
 
-/**
- * BR-INV-01 / 02 / 03 / 10 / 12: a new code, valid 7 days. It replaces the previous one,
- * which stays as a record. Owner only.
- */
-export async function createInvitation(user, householdId) {
+export async function createInvitations(user, householdId, count = 1) {
   if (!USE_PLACEHOLDER_API) {
-    return (await request(user, "POST", `/households/${encodeURIComponent(householdId)}/invitation`)).invitation;
+    return (await request(user, "POST", `/households/${encodeURIComponent(householdId)}/invitation`, { count })).invitations;
   }
   const { data, me } = ownerContext(user, householdId, INVITATION_MESSAGES.onlyOwner);
-  const usedCodes = new Set(data.invitations.map((item) => item.code));
-  let code = randomCode();
-  while (usedCodes.has(code)) {
-    code = randomCode();
+  if (!Number.isInteger(count) || count < 1 || count > MAX_INVITATION_BATCH) {
+    throw new ApiError("invalid", `Choose between 1 and ${MAX_INVITATION_BATCH} invitations.`, 400);
   }
-
-  const invitation = { code, householdId, invitedBy: me.name, expiresAt: daysFromNow(INVITATION_VALID_DAYS) };
-  data.invitations.push(invitation);
+  const usedCodes = new Set(data.invitations.map((item) => item.code));
+  const expiresAt = daysFromNow(INVITATION_VALID_DAYS);
+  const invitations = Array.from({ length: count }, () => {
+    let code = randomCode();
+    while (usedCodes.has(code)) {
+      code = randomCode();
+    }
+    usedCodes.add(code);
+    data.invitations.push({ code, householdId, invitedBy: me.name, expiresAt });
+    return { code, expiresAt };
+  });
   save(data);
-  return delay({ code, expiresAt: invitation.expiresAt });
+  return delay(invitations.reverse());
 }
 
 function withRole(roles, role) {

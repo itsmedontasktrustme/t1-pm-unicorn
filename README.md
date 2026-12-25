@@ -95,6 +95,18 @@ Never commit `backend/.env.local`, `audit/.env.local`, Clerk secrets, or databas
 
 Each event is written to the backend log (stdout) and to the database: `auth_log` (user, session, IP address, user agent; one row per session and event) and `history` (component `Auth`). Sessions that only expire or are revoked in Clerk are not logged as a sign-out.
 
+## Household invitations (HK-293)
+
+In **People → Invitations**, the household owner can choose **Invite resident** or **New code** and generate 1–10 codes at a time. Copy a different code for each person. The panel lists every active code, newest first, with its expiration date and a Copy button. Each code lasts seven days and can be used once. Creating or using a code leaves the others valid.
+
+The [OpenAPI specification](backend/src/schema/schema.json) describes the owner-only endpoints:
+
+- `POST /api/households/{householdId}/invitation` accepts an optional JSON body such as `{"count": 3}`. Omitting `count` creates one code. The response lists only the newly created codes in `invitations`.
+- `GET /api/households/{householdId}/invitation` returns all active codes in `invitations`, or `[]` if none remain. Both endpoints retain `invitation` for older clients (the first entry or `null`).
+- Preview and join still use `GET /api/invitations/{code}` and `POST /api/invitations/join`. Only a successful join consumes the code.
+
+Apply `db/migrations/0014-multiple-invitations.sql` before starting the updated backend, then deploy the frontend. The migration preserves the invalid status of codes replaced before the upgrade.
+
 ## Database migrations
 
 Database setup scripts live in `db/schema` and are loaded once during the initial database creation.
