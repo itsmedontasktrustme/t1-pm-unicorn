@@ -3,17 +3,16 @@
  * - only the owner generates a code (BR-INV-01); it is valid 7 days from its creation (BR-INV-03)
  * - a resident with a valid code becomes a housemate straight away, without approval (BR-INV-06)
  * - a code can be used once (BR-INV-07); a housemate cannot use their household's code (BR-INV-08)
- * - a household has at most one valid code: a new one replaces the previous one (BR-INV-10)
- * - codes are never edited or deleted: used, replaced and expired ones stay as records (BR-INV-12, 16)
- * Valid = the latest code of the household, not used and not expired.
+ * - HK-293: invitations are independent; codes replaced before the upgrade stay invalid.
  */
 const crypto = require("crypto");
 const database = require("../database");
 const { audit } = require("./audit");
-const { ApiError, conflict, forbidden, notFound } = require("./errors");
+const { ApiError, badRequest, conflict, forbidden, notFound } = require("./errors");
 const { findMembership, requireMembership } = require("./households");
 
 const VALID_DAYS = 7;
+const MAX_BATCH = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -46,47 +45,61 @@ async function requireOwner(householdId, residentId) {
 const toInvitation = (row) => ({ code: row.code, expiresAt: new Date(row.expiration_dt).toISOString() });
 
 
-/** The latest invitation of a household (query builder, so it can run in a transaction). */
-function latestInvitation(db, householdId) {
-  return db("invitation").where({ household_id: householdId }).orderBy("id", "desc").first();
+function activeInvitations(db) {
+  return db("invitation as i")
+    .where("i.superseded", false)
+    .whereNull("i.used_by")
+    .whereNull("i.used_dt") // used_by is cleared when a resident deletes their account
+    .where("i.expiration_dt", ">", new Date());
 }
 
-function isValid(row, latest, now = new Date()) {
-  return Boolean(row) && !row.used_by && new Date(row.expiration_dt) > now && latest && latest.id === row.id;
+// Keep the singular field for clients that display only one code.
+function invitationState(invitations) {
+  return { invitations, invitation: invitations[0] || null };
 }
 
-/** BR-INV-04: the owner sees the valid invitation with its expiry date (null when there is none). */
 async function getInvitationState(householdId, residentId) {
   const { householdId: id } = await requireOwner(householdId, residentId);
-  const latest = await latestInvitation(database, id);
-  return { invitation: isValid(latest, latest) ? toInvitation(latest) : null };
-
+  const rows = await activeInvitations(database).where("i.household_id", id).orderBy("i.id", "desc");
+  return invitationState(rows.map(toInvitation));
 }
 
-/** BR-INV-02 / 03 / 10: a new code, valid 7 days; it replaces the previous one, which stays as a record. */
-async function createInvitation(householdId, residentId) {
+async function createInvitations(householdId, residentId, count = 1) {
   const { householdId: id } = await requireOwner(householdId, residentId);
+  if (!Number.isInteger(count) || count < 1 || count > MAX_BATCH) {
+    throw badRequest(`Choose between 1 and ${MAX_BATCH} invitations.`);
+  }
   const expiration = new Date(Date.now() + VALID_DAYS * DAY_MS);
+  return database.transaction(async (trx) => {
+    const created = [];
+    for (let n = 0; n < count; n += 1) {
+      created.push(await insertInvitation(trx, id, residentId, expiration));
+    }
+    for (const { invitationId, code } of created) {
+      await audit(trx, {
+        entity: "invitation",
+        entityId: invitationId,
+        actorId: residentId,
+        householdId: id,
+        operation: "create",
+        action: `Created invitation code ${code}, valid ${VALID_DAYS} days`
+      });
+    }
+    return invitationState(created.reverse().map(({ code }) => ({ code, expiresAt: expiration.toISOString() })));
+  });
+}
+
+async function insertInvitation(trx, id, residentId, expiration) {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = randomCode();
     try {
-      await database.transaction(async (trx) => {
-        const [invitationId] = await trx("invitation").insert({
-          household_id: id,
-          code,
-          created_by: residentId,
-          expiration_dt: expiration
-        });
-        await audit(trx, {
-          entity: "invitation",
-          entityId: invitationId,
-          actorId: residentId,
-          householdId: id,
-          operation: "create",
-          action: `Created invitation code ${code}, valid ${VALID_DAYS} days`
-        });
+      const [invitationId] = await trx("invitation").insert({
+        household_id: id,
+        code,
+        created_by: residentId,
+        expiration_dt: expiration
       });
-      return { code, expiresAt: expiration.toISOString() };
+      return { invitationId, code };
     } catch (error) {
       if (error?.code !== "ER_DUP_ENTRY") {
         throw error;
@@ -98,7 +111,7 @@ async function createInvitation(householdId, residentId) {
 
 /** A valid invitation by its code, with the household and who created it; otherwise BR-INV-06. */
 async function findValidInvitation(db, code, { lock = false } = {}) {
-  let query = db("invitation as i")
+  let query = activeInvitations(db)
     .join("household as hh", "hh.id", "i.household_id")
     .leftJoin("resident as r", "r.id", "i.created_by")
     .where("i.code", normalizeCode(code))
@@ -108,8 +121,7 @@ async function findValidInvitation(db, code, { lock = false } = {}) {
     query = query.forUpdate();
   }
   const row = await query;
-  const latest = row ? await latestInvitation(db, row.household_id) : null;
-  if (!isValid(row, latest)) {
+  if (!row) {
     throw notFound(MESSAGES.invalid, "invitation-invalid");
   }
   return row;
@@ -177,7 +189,7 @@ module.exports = {
   VALID_DAYS,
   normalizeCode,
   getInvitationState,
-  createInvitation,
+  createInvitations,
   previewInvitation,
   joinWithCode
 };

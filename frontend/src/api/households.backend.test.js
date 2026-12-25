@@ -1,7 +1,7 @@
 import {
   changeRole,
   createHousehold,
-  createInvitation,
+  createInvitations,
   getInvitation,
   getInvitationState,
   joinWithCode,
@@ -57,13 +57,14 @@ test("HK-52: a role change calls the backend and returns the updated household",
 });
 
 test("HK-273: invitation functions call the backend", async () => {
-  request.mockResolvedValue({ invitation: {}, household: {} });
+  const invitations = [{ code: "HK-7K2M-5P" }, { code: "HK-B7RW-3X" }];
+  request.mockResolvedValue({ invitations, invitation: invitations[0], household: {} });
 
-  await getInvitationState(user, "2");
+  await expect(getInvitationState(user, "2")).resolves.toMatchObject({ invitations });
   expect(request).toHaveBeenLastCalledWith(user, "GET", "/households/2/invitation");
 
-  await createInvitation(user, "2");
-  expect(request).toHaveBeenLastCalledWith(user, "POST", "/households/2/invitation");
+  await expect(createInvitations(user, "2", 2)).resolves.toEqual(invitations);
+  expect(request).toHaveBeenLastCalledWith(user, "POST", "/households/2/invitation", { count: 2 });
 
   await getInvitation(user, "hk7k2m5p");
   expect(request).toHaveBeenLastCalledWith(user, "GET", "/invitations/HK-7K2M-5P");

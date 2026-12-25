@@ -6,18 +6,18 @@ const invitations = require("../logic/invitations");
 function registerInvitationEndpoints(app) {
   const meId = (req) => Number(req.resident.id);
 
-  // Owner: the household's valid code with its expiry date (null when there is none).
+  // Owner: all active codes, newest first.
   app.get(
     "/api/households/:householdId/invitation",
     requireResident,
     handle(async (req) => invitations.getInvitationState(req.params.householdId, meId(req)))
   );
 
-  // Owner: a new code, valid 7 days; it replaces the previous one.
+  // Owner: generate one or more independent codes.
   app.post(
     "/api/households/:householdId/invitation",
     requireResident,
-    handle(async (req) => ({ invitation: await invitations.createInvitation(req.params.householdId, meId(req)) }))
+    handle(async (req) => invitations.createInvitations(req.params.householdId, meId(req), req.body?.count))
   );
 
   // Resident: what the code is for (before joining).

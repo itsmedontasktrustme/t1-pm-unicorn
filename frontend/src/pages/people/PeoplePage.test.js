@@ -1,5 +1,5 @@
 import React from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
@@ -46,7 +46,7 @@ test("BR-INV-01: a housemate cannot invite and sees who can", async () => {
   expect(screen.queryByRole("button", { name: /Invite resident/i })).not.toBeInTheDocument();
 });
 
-test("BR-INV-03 / 04 / 10: the owner sees the household's code and creates a new 7-day code that replaces it", async () => {
+test("HK-293: creating a single code keeps the previous one available", async () => {
   await renderPeople("hh-gryffindor");
 
   expect(screen.getByText("HK-Q3T8-1X")).toBeInTheDocument();
@@ -54,17 +54,37 @@ test("BR-INV-03 / 04 / 10: the owner sees the household's code and creates a new
 
   userEvent.click(screen.getByRole("button", { name: /New code/i }));
   expect(screen.queryByLabelText(/Valid for/i)).not.toBeInTheDocument();
-  expect(screen.getByText(/valid for 7 days and can be used once/)).toBeInTheDocument();
-  expect(screen.getByText("The household’s current code will stop working.")).toBeInTheDocument();
+  expect(within(screen.getByRole("dialog")).getByText(/valid for 7 days and can be used once/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Number of invitations")).toHaveValue("1");
 
   userEvent.click(screen.getByRole("button", { name: /Create invitation/i }));
   await settle();
 
   expect(screen.getByRole("heading", { name: "Invitation ready" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Copy code" })).toBeInTheDocument();
-  expect(screen.getByText(/Expires on/)).toBeInTheDocument();
-  // The previous code stopped being valid.
-  expect(screen.queryByText("HK-Q3T8-1X")).not.toBeInTheDocument();
+  expect(within(screen.getByRole("dialog")).getByText(/Expires on/)).toBeInTheDocument();
+  userEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.getByText("HK-Q3T8-1X")).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: /^Copy code HK-/ })).toHaveLength(2);
+});
+
+test("HK-293: each code in a batch is visible with its own expiry and copy action", async () => {
+  await renderPeople("hh-gryffindor");
+  userEvent.click(screen.getByRole("button", { name: "New code" }));
+  userEvent.selectOptions(screen.getByLabelText("Number of invitations"), "3");
+  userEvent.click(screen.getByRole("button", { name: "Create 3 invitations" }));
+  await settle();
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getAllByText(/Expires on/)).toHaveLength(3);
+  const buttons = dialog.getAllByRole("button", { name: /^Copy code HK-/ });
+  expect(buttons).toHaveLength(3);
+  const codes = buttons.map((button) => button.getAttribute("aria-label").slice("Copy code ".length));
+  userEvent.click(dialog.getByRole("button", { name: "Done" }));
+  expect(screen.getAllByText(/Code · expires/)).toHaveLength(4);
+  for (const code of [...codes, "HK-Q3T8-1X"]) {
+    expect(screen.getByText(code)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Copy code ${code}` })).toBeInTheDocument();
+  }
 });
 
 test("US4 6a/6b: the owner's own role actions are disabled with the reasons", async () => {
