@@ -56,6 +56,13 @@ export function CurrentHouseholdProvider({ children }) {
 
   const refresh = useCallback(() => setReloadKey((key) => key + 1), []);
 
+  // Home needs the confirmed membership before it decides whether to redirect to Welcome.
+  const openNewHousehold = useCallback(({ id, name }) => {
+    setHouseholds((list) => [...(list || []).filter((item) => item.id !== id), { id, name }]);
+    select(id);
+    refresh();
+  }, [select, refresh]);
+
   const value = useMemo(() => {
     const current = households?.find((household) => household.id === currentId) || households?.[0] || null;
     return {
@@ -64,9 +71,10 @@ export function CurrentHouseholdProvider({ children }) {
       error,
       isLoading: households === null && !error,
       select,
+      openNewHousehold,
       refresh
     };
-  }, [households, currentId, error, select, refresh]);
+  }, [households, currentId, error, select, openNewHousehold, refresh]);
 
   return <CurrentHouseholdContext.Provider value={value}>{children}</CurrentHouseholdContext.Provider>;
 }
