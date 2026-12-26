@@ -113,3 +113,36 @@ Feature: Task deletion
     And "Resident 1" clicks "Delete task"
     Then message "A task with the status DONE cannot be deleted" is displayed
     And no domain audit records exist in Homekeeper
+
+  Scenario: Manager sees an error when deleting a concurrently deleted task
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 2" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" opens task "Task 2"
+    And "Resident 1" clicks "Delete task"
+    Then message "Delete this task?" is displayed
+    When task "Task 2" is concurrently deleted
+    And "Resident 1" clicks "Delete task"
+    Then message "This task no longer exists" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Former manager sees an error when deleting a task after concurrently losing the manager role
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And tasks "Task 1" exist
+    And "Resident 2" is signed in
+    And "Resident 2" selects "Household 1" in the household switcher
+    When "Resident 2" navigates to "/tasks"
+    And "Resident 2" opens task "Task 1"
+    And "Resident 2" clicks "Delete task"
+    Then message "Delete this task?" is displayed
+    When "Resident 2" concurrently loses the manager role in "Household 1"
+    And "Resident 2" clicks "Delete task"
+    Then message "Only a manager can delete this task" is displayed
+    And tasks "Task 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper

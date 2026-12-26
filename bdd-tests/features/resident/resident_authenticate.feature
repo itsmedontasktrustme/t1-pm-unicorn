@@ -2,14 +2,14 @@ Feature: Resident sign-in and registration
 
   Background:
     Given the following Google accounts:
-      | alias       | name                                                         | email                              |
-      | Resident 1  | Petr Novák                                                   | peter.newman@homekeeper.ci         |
-      | Resident 1a | Petr Novák ml.                                               | peter.newman@homekeeper.ci         |
-      | Resident 2  | Jana Nováková                                                | jane.newman@homekeeper.ci          |
-      | Resident 3  |                                                              | thomas.newman@homekeeper.ci        |
-      | Resident 3a | thomas.newman                                                | thomas.newman@homekeeper.ci        |
-      | Resident 4  | Lopadotemachoselachogaleokranioleipsanodrimhypotrimmatosilph | mireceks.grandfather@homekeeper.ci |
-      | Resident 4a | Lopadotemachoselachogaleokranioleipsanodrimhypotri           | mireceks.grandfather@homekeeper.ci |
+      | alias       | name                                                         | nickname             | email                              |
+      | Resident 1  | Petr Novák                                                   | Petr                 | peter.newman@homekeeper.ci         |
+      | Resident 1a | Petr Novák ml.                                               | Petr                 | peter.newman.ml@homekeeper.ci      |
+      | Resident 2  | Jana Nováková                                                | Jana                 | jane.newman@homekeeper.ci          |
+      | Resident 3  |                                                              | thomas.newman        | thomas.newman@homekeeper.ci        |
+      | Resident 3a | thomas.newman                                                | thomas.newman        | thomas.newman@homekeeper.ci        |
+      | Resident 4  | Lopadotemachoselachogaleokranioleipsanodrimhypotrimmatosilph | Lopadotemachoselacho | mireceks.grandfather@homekeeper.ci |
+      | Resident 4a | Lopadotemachoselachogaleokranioleipsanodrimhypotri           | Lopadotemachoselacho | mireceks.grandfather@homekeeper.ci |
     And the following constants:
       | name           | value                               |
       | emailExistsUrl | /sign-in?status=email-exists&email= |
@@ -80,6 +80,7 @@ Feature: Resident sign-in and registration
   Scenario: Existing resident's name and email are refreshed from Google on sign-in
     Given residents "Resident 1" exist
     And Google profile for "Resident 1" has updated name "{Resident 1a.name}"
+    And Google profile for "Resident 1" has updated email "{Resident 1a.email}"
     When "Resident 1" signs in with Google
     Then resident "Resident 1" keeps the same resident ID
     And residents "Resident 1a" exist in Homekeeper
@@ -160,14 +161,17 @@ Feature: Resident sign-in and registration
     Then "sign-in" page is displayed
 
     Examples:
-      | path           |
-      | /home          |
-      | /tasks         |
-      | /people        |
-      | /profile       |
-      | /history       |
-      | /welcome       |
-      | /household/new |
+      | path            |
+      | /home           |
+      | /tasks          |
+      | /tasks/new      |
+      | /people         |
+      | /profile        |
+      | /history        |
+      | /settings       |
+      | /welcome        |
+      | /household/new  |
+      | /household/join |
 
   Scenario Outline: Signed-out user cannot access protected pages
     Given residents "Resident 1" exist
@@ -177,14 +181,17 @@ Feature: Resident sign-in and registration
     Then "sign-in" page is displayed
 
     Examples:
-      | path           |
-      | /home          |
-      | /tasks         |
-      | /people        |
-      | /profile       |
-      | /history       |
-      | /welcome       |
-      | /household/new |
+      | path            |
+      | /home           |
+      | /tasks          |
+      | /tasks/new      |
+      | /people         |
+      | /profile        |
+      | /history        |
+      | /settings       |
+      | /welcome        |
+      | /household/new  |
+      | /household/join |
 
   Scenario: Google sign-in fails to start
     Given Google OAuth provider is unavailable

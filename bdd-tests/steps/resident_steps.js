@@ -44,12 +44,14 @@ Given("the following Google accounts:", function (dataTable) {
     const alias = row.alias.trim();
     const slug = alias.toLowerCase().replace(/[^a-z0-9]+/g, "_");
     const name = (row.name || "").trim();
-    const nickname = (row.nickname || row.target || "").trim() || name.split(/\s+/)[0] || "";
+    const rawNickname = (row.nickname || row.target || "").trim();
+    const nickname = rawNickname || name.split(/\s+/)[0] || "";
     this.accounts.set(alias, {
       alias,
       sub: `oidc_${slug}`,
       name,
       nickname,
+      hasExplicitNickname: Boolean(rawNickname),
       target: nickname,
       alternativeName: (row["alternative name"] || "").trim(),
       email: (row.email || "").trim()
@@ -109,6 +111,11 @@ Given("resident(s) {string} exist(s)", async function (aliasesCsv) {
 Given("Google profile for {string} has updated name {string}", function (alias, updatedName) {
   const account = this.getAccount(alias);
   account.name = this.resolvePlaceholders(updatedName);
+});
+
+Given("Google profile for {string} has updated email {string}", function (alias, updatedEmail) {
+  const account = this.getAccount(alias);
+  account.email = this.resolvePlaceholders(updatedEmail);
 });
 
 Given("Google OAuth provider is unavailable", async function () {
@@ -176,6 +183,25 @@ When("user navigates to the sign-in page", async function () {
   await this.page.goto(`${this.baseUrl}/sign-in`);
 });
 
+When("{string} sets resident attribute {string} value to {string}", async function (residentAlias, attribute, rawValue) {
+  this.getAccount(residentAlias);
+  const value = this.resolvePlaceholders(rawValue);
+
+  switch (attribute.trim().toLowerCase()) {
+    case "nickname": {
+      const input = this.page.locator("#nickname");
+      await expect(input).toBeVisible();
+      if (value.length > 20) {
+        await input.evaluate((el) => el.removeAttribute("maxlength"));
+      }
+      await input.fill(value);
+      break;
+    }
+    default:
+      throw new Error(`Unknown resident attribute "${attribute}". Supported: nickname.`);
+  }
+});
+
 Then("{string} page is displayed for resident {string}", async function (pageName, alias) {
   const account = this.getAccount(alias);
   const expectedName = account.name || account.alternativeName;
@@ -203,14 +229,30 @@ Then("resident(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) 
     const account = this.getAccount(alias);
     const expectedName = account.name || account.alternativeName;
 
-    const [rows] = await this.db.execute(
-      "SELECT id, auth_user_id, name, email FROM resident WHERE auth_user_id = ? OR email = ?",
-      [account.sub, account.email]
-    );
+    let matchedRow = null;
+    await expect
+      .poll(async () => {
+        const [rows] = await this.db.execute(
+          "SELECT id, auth_user_id, name, nickname, email FROM resident WHERE auth_user_id = ? OR email = ?",
+          [account.sub, account.email]
+        );
+        if (rows.length !== 1) return false;
+        matchedRow = rows[0];
+        if (matchedRow.name !== expectedName || matchedRow.email !== account.email) {
+          return false;
+        }
+        if (account.hasExplicitNickname && matchedRow.nickname !== account.nickname) {
+          return false;
+        }
+        return true;
+      })
+      .toBe(true);
 
-    expect(rows).toHaveLength(1);
-    expect(rows[0].name).toBe(expectedName);
-    expect(rows[0].email).toBe(account.email);
+    expect(matchedRow.name).toBe(expectedName);
+    expect(matchedRow.email).toBe(account.email);
+    if (account.hasExplicitNickname) {
+      expect(matchedRow.nickname).toBe(account.nickname);
+    }
   }
 });
 
@@ -269,6 +311,22 @@ Then("resident {string} keeps the same resident ID", async function (alias) {
 
   expect(rows).toHaveLength(1);
   expect(rows[0].id).toBe(previousId);
+});
+
+Then("resident {string} gets a new resident ID", async function (alias) {
+  const account = this.getAccount(alias);
+  const previousId = this.residentIds.get(alias);
+
+  expect(previousId, `No initial resident ID stored for "${alias}"`).toBeDefined();
+
+  const [rows] = await this.db.execute(
+    "SELECT id FROM resident WHERE auth_user_id = ?",
+    [account.sub]
+  );
+
+  expect(rows).toHaveLength(1);
+  expect(rows[0].id).not.toBe(previousId);
+  this.residentIds.set(alias, rows[0].id);
 });
 
 Then("no duplicate resident record is created", async function () {

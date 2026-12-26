@@ -7,13 +7,11 @@ Feature: Task pick up
       | Resident 2 | Jana Nováková | jane.newman@homekeeper.ci  |
       | Resident 3 | Tomáš Novák   | tom.newman@homekeeper.ci   |
     And the following households:
-      | alias       | name          |
-      | Household 1 | Novákovi      |
-      | Household 2 | Byt Vinohrady |
+      | alias       | name     |
+      | Household 1 | Novákovi |
     And the following housemates:
       | alias       | household   | resident   | roles          |
       | Housemate 1 | Household 1 | Resident 1 | owner, manager |
-      | Housemate 2 | Household 2 | Resident 2 | owner, manager |
       | Housemate 3 | Household 1 | Resident 2 | manager        |
       | Housemate 4 | Household 1 | Resident 3 |                |
     And the following tasks:
@@ -138,4 +136,33 @@ Feature: Task pick up
     And "Resident 3" clicks "Pick up" for task "Task 1"
     Then message "This task already has an assignee" is displayed
     And tasks "Task 1b" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Housemate sees an error when picking up a concurrently assigned task from detail view
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 1" exist
+    And "Resident 3" is signed in
+    And "Resident 3" selects "Household 1" in the household switcher
+    When "Resident 3" navigates to "/tasks"
+    And "Resident 3" opens task "Task 1"
+    And task "Task 1" is concurrently assigned to "Resident 2"
+    And "Resident 3" clicks "Pick up task"
+    Then message "This task already has an assignee" is displayed
+    And tasks "Task 1b" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Housemate sees an error when picking up a concurrently deleted task
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
+    And "Resident 3" is signed in
+    And "Resident 3" selects "Household 1" in the household switcher
+    When "Resident 3" navigates to "/tasks"
+    And "Resident 3" opens task "Task 1"
+    And task "Task 1" is concurrently deleted
+    And "Resident 3" clicks "Pick up task"
+    Then message "This task no longer exists" is displayed
     And no domain audit records exist in Homekeeper

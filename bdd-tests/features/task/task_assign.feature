@@ -21,6 +21,7 @@ Feature: Task assignment
       | Task 1  | Household 1 | Water the plants | Water all the plants |            |       5 | Available |
       | Task 1a | Household 1 | Water the plants | Water all the plants | Resident 2 |       5 | Assigned  |
       | Task 1b | Household 1 | Water the plants | Water all the plants | Resident 1 |       5 | Assigned  |
+      | Task 1c | Household 1 | Water the plants | Water all the plants | Resident 3 |       5 | Assigned  |
       | Task 2  | Household 1 | Clean the table  | Wipe after dinner    | Resident 2 |       5 | Assigned  |
       | Task 2a | Household 1 | Clean the table  | Wipe after dinner    | Resident 3 |       5 | Assigned  |
       | Task 2b | Household 1 | Clean the table  | Wipe after dinner    | Resident 1 |       5 | Assigned  |
@@ -67,9 +68,10 @@ Feature: Task assignment
       | Resident 1 | task      | update    | Assigned task "{Task 1.name}" to housemate {<assignee>.id} |
 
     Examples:
-      | assignee   | target              | result  | toast                     | comment              |
-      | Resident 2 | {Resident 2.nickname} | Task 1a | Assigned to {Resident 2.nickname} | Assign to housemate  |
-      | Resident 1 | me                  | Task 1b | Assigned to you           | Assign to themselves |
+      | assignee   | target                | result  | toast                             | comment                     |
+      | Resident 2 | {Resident 2.nickname} | Task 1a | Assigned to {Resident 2.nickname} | Assign to manager housemate |
+      | Resident 3 | {Resident 3.nickname} | Task 1c | Assigned to {Resident 3.nickname} | Assign to ordinary housemate |
+      | Resident 1 | me                    | Task 1b | Assigned to you                   | Assign to themselves        |
 
   @TC-F-US7-03
   Scenario: Housemate sees a newly assigned task in their Mine filter
@@ -84,7 +86,8 @@ Feature: Task assignment
     And "Resident 1" clicks "Assign"
     And "Resident 1" selects "Resident 2" as assignee
     And "Resident 1" clicks "Assign to {Resident 2.nickname}"
-    And "Resident 1" signs out
+    Then message "Assigned to {Resident 2.nickname}" is displayed
+    When "Resident 1" signs out
     And "Resident 2" signs in with Google
     And "Resident 2" selects "Household 1" in the household switcher
     And "Resident 2" navigates to "/tasks?filter=available"
@@ -152,7 +155,8 @@ Feature: Task assignment
     And "Resident 1" clicks "Reassign"
     And "Resident 1" selects "Resident 3" as assignee
     And "Resident 1" clicks "Assign to {Resident 3.nickname}"
-    And "Resident 1" signs out
+    Then message "Assigned to {Resident 3.nickname}" is displayed
+    When "Resident 1" signs out
     And "Resident 2" signs in with Google
     And "Resident 2" selects "Household 1" in the household switcher
     And "Resident 2" navigates to "/tasks?filter=mine"
@@ -195,12 +199,14 @@ Feature: Task assignment
     And "Resident 1" clicks "Reassign"
     And "Resident 1" selects "Resident 3" as assignee
     And "Resident 1" clicks "Assign to {Resident 3.nickname}"
-    And reloads the page
+    Then message "Assigned to {Resident 3.nickname}" is displayed
+    When reloads the page
     Then tasks "Task 2a" exist in Homekeeper
     And task "Task 2a" is displayed in the task list for "Household 1"
     And the following audit records exist in Homekeeper:
       | actor      | component | operation | action                                                     |
       | Resident 1 | task      | update    | Assigned task "{Task 2.name}" to housemate {Resident 3.id} |
+
   Scenario: Another manager assigns and reassigns a task created by someone else
     Given residents "Resident 1, Resident 2, Resident 3" exist
     And households "Household 1" exist
@@ -262,10 +268,35 @@ Feature: Task assignment
     Then tasks "Task 2" exist in Homekeeper
     And no domain audit records exist in Homekeeper
 
+  Scenario: Another manager removes the assignee and the task moves from Mine to Available
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 4" exist
+    And tasks "Task 2a" exist
+    And "Resident 2" is signed in
+    And "Resident 2" selects "Household 1" in the household switcher
+    When "Resident 2" navigates to "/tasks"
+    And "Resident 2" opens task "Task 2a"
+    And "Resident 2" clicks "Remove {Resident 3.nickname} from this task"
+    Then message "Remove the assignee?" is displayed
+    When "Resident 2" clicks "Remove assignee"
+    Then message "The task is available again" is displayed
+    And tasks "Task 2c" exist in Homekeeper
+    When "Resident 2" signs out
+    And "Resident 3" signs in with Google
+    And "Resident 3" selects "Household 1" in the household switcher
+    And "Resident 3" navigates to "/tasks?filter=mine"
+    Then task "Task 2a" is not displayed in the task list for "Household 1"
+    When "Resident 3" navigates to "/tasks?filter=available"
+    Then task "Task 2c" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                        |
+      | Resident 2 | task      | update    | Removed the assignee of task "{Task 2a.name}" |
+
   # --- Negative scenarios ---
 
   @TC-US7-01
-  Scenario: Manager cannot assign a completed task
+  Scenario: Manager cannot assign or remove assignee on a completed task
     Given residents "Resident 1, Resident 3" exist
     And households "Household 1" exist
     And housemates "Housemate 1, Housemate 4" exist
@@ -276,6 +307,7 @@ Feature: Task assignment
     And "Resident 1" opens task "Task 4"
     Then button "Assign" is not displayed
     And button "Reassign" is not displayed
+    And button "Remove {Resident 3.nickname} from this task" is not displayed
     And tasks "Task 4" exist in Homekeeper
     And no domain audit records exist in Homekeeper
 
@@ -293,17 +325,22 @@ Feature: Task assignment
     And tasks "Task 1" exist in Homekeeper
     And no domain audit records exist in Homekeeper
 
-  Scenario: Housemate without the manager role cannot reassign an assigned task
+  Scenario: Housemate without the manager role cannot reassign or remove assignee on an assigned task
     Given residents "Resident 1, Resident 2, Resident 3" exist
     And households "Household 1" exist
     And housemates "Housemate 1, Housemate 3, Housemate 4" exist
-    And tasks "Task 2" exist
+    And tasks "Task 2, Task 1c" exist
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
     And "Resident 3" opens task "Task 2"
     Then button "Reassign" is not displayed
-    And tasks "Task 2" exist in Homekeeper
+    And button "Remove {Resident 2.nickname} from this task" is not displayed
+    When "Resident 3" navigates to "/tasks?filter=mine"
+    And "Resident 3" opens task "Task 1c"
+    Then button "Reassign" is not displayed
+    And button "Remove {Resident 3.nickname} from this task" is not displayed
+    And tasks "Task 2, Task 1c" exist in Homekeeper
     And no domain audit records exist in Homekeeper
 
   @TC-US7-02
@@ -353,4 +390,36 @@ Feature: Task assignment
     And "Resident 1" selects "Resident 3" as assignee
     And "Resident 1" clicks "Assign to {Resident 3.nickname}"
     Then message "A task with the status DONE cannot be assigned" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Manager sees an error when removing assignee from a task concurrently marked as done
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And tasks "Task 2" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" opens task "Task 2"
+    And "Resident 1" clicks "Remove {Resident 2.nickname} from this task"
+    Then message "Remove the assignee?" is displayed
+    When task "Task 2" is concurrently marked as done
+    And "Resident 1" clicks "Remove assignee"
+    Then message "A task with the status DONE cannot be unassigned" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Manager sees an error when assigning a concurrently deleted task
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" opens task "Task 1"
+    And "Resident 1" clicks "Assign"
+    And task "Task 1" is concurrently deleted
+    And "Resident 1" selects "Resident 3" as assignee
+    And "Resident 1" clicks "Assign to {Resident 3.nickname}"
+    Then message "This task no longer exists" is displayed
     And no domain audit records exist in Homekeeper

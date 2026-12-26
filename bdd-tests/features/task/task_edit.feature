@@ -45,8 +45,10 @@ Feature: Task editing
       | Task 3h | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +5d |    00:00 |       5 | Assigned  |
       | Task 3i | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +5d |    18:00 |       1 | Assigned  |
       | Task 3j | Household 1 | Tidy up           | Tidy the table             | Resident 3 |      +5d |    18:00 |     100 | Assigned  |
-      | Task 4  | Household 1 | Sort recycling    | Sort the paper             | Resident 3 |          |          |       5 | Assigned  |
+      | Task 4  | Household 1 | Sort recycling    | Sort the paper             | Resident 2 |          |          |       5 | Assigned  |
       | Task 5  | Household 1 | Sweep the hall    | Sweep the floor            | Resident 3 |          |          |       2 | Done      |
+      | Task 6  | Household 1 | Overdue chore     | Old description            | Resident 3 |      -1d |    08:00 |       5 | Assigned  |
+      | Task 6a | Household 1 | Overdue chore     | Updated description        | Resident 3 |      -1d |    08:00 |       5 | Assigned  |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -150,6 +152,24 @@ Feature: Task editing
       | actor      | component | operation | action                   |
       | Resident 1 | housemate | update    | Removed the manager role |
 
+  Scenario: Manager edits another attribute of an overdue task while keeping its past due date unchanged
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 6" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" opens task "Task 6"
+    And "Resident 1" clicks "Edit task"
+    And "Resident 1" sets task attribute "description" value to "{Task 6a.description}"
+    And "Resident 1" clicks "Save changes"
+    Then message "Saved" is displayed
+    And tasks "Task 6a" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                       |
+      | Resident 1 | task      | update    | Edited task "{Task 6a.name}" |
+
   # --- Negative scenarios ---
 
   @TC-US6-01 @TC-US6-02 @TC-US6-03
@@ -170,13 +190,30 @@ Feature: Task editing
     And no domain audit records exist in Homekeeper
 
     Examples:
-      | attribute | value             | error                                                       |
-      | name      |                   | Please enter a task name (max 100 characters)               |
-      | name      | {tooLongTaskName} | Please enter a task name (max 100 characters)               |
-      | cookies   | 0                 | The number of cookies must be a whole number from 1 to 100  |
-      | cookies   | 101               | The number of cookies must be a whole number from 1 to 100  |
-      | cookies   | 2.5               | The number of cookies must be a whole number from 1 to 100  |
-      | due date  | -1d               | The due date can’t be in the past                           |
+      | attribute   | value             | error                                                       |
+      | name        |                   | Please enter a task name (max 100 characters)               |
+      | name        | {tooLongTaskName} | Please enter a task name (max 100 characters)               |
+      | description | {repeat:2001:a}   | The description can have at most 2000 characters            |
+      | cookies     | 0                 | The number of cookies must be a whole number from 1 to 100  |
+      | cookies     | 101               | The number of cookies must be a whole number from 1 to 100  |
+      | cookies     | 2.5               | The number of cookies must be a whole number from 1 to 100  |
+      | due date    | -1d               | The due date can’t be in the past                           |
+
+  Scenario: Manager cannot save a task with whitespace-only name
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" opens task "Task 1"
+    And "Resident 1" clicks "Edit task"
+    And "Resident 1" sets task attribute "name" value to "   "
+    And "Resident 1" clicks "Save changes"
+    Then message "Please enter a task name (max 100 characters)" is displayed
+    And tasks "Task 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
 
   @TC-US6-05
   Scenario: Manager cannot edit a completed task
@@ -188,7 +225,7 @@ Feature: Task editing
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/tasks?filter=done"
     And "Resident 1" opens task "Task 5"
-    Then message "A task with the status DONE cannot be edited. Return it first to make changes." is displayed
+    Then message "A task with the status DONE cannot be edited" is displayed
     And button "Edit task" is not displayed
     And tasks "Task 5" exist in Homekeeper
     And no domain audit records exist in Homekeeper
@@ -221,4 +258,31 @@ Feature: Task editing
     And task "Task 2" is concurrently marked as done
     And "Resident 1" clicks "Save changes"
     Then message "A task with the status DONE cannot be edited" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Housemate without the manager role cannot open the task edit form directly
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 1" exist
+    And "Resident 3" is signed in
+    And "Resident 3" selects "Household 1" in the household switcher
+    When "Resident 3" navigates to edit page of task "Task 1"
+    Then message "Only a manager can create and edit tasks" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Manager sees an error when saving edits to a concurrently deleted task
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 2" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" opens task "Task 2"
+    And "Resident 1" clicks "Edit task"
+    And "Resident 1" sets task attribute "name" value to "{Task 2a.name}"
+    And task "Task 2" is concurrently deleted
+    And "Resident 1" clicks "Save changes"
+    Then message "This task no longer exists" is displayed
     And no domain audit records exist in Homekeeper

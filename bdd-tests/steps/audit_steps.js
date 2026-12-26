@@ -1,4 +1,4 @@
-const { Then } = require("@cucumber/cucumber");
+const { Given, Then } = require("@cucumber/cucumber");
 const { expect } = require("@playwright/test");
 
 function parseDetails(raw) {
@@ -67,43 +67,100 @@ Then("the following audit records exist in Homekeeper:", async function (dataTab
   }
 
   let lastActual = [];
-  await expect.poll(
-    async () => {
-      const [rows] = await this.db.execute(
-        "SELECT id, user_id, component, action, details FROM audit WHERE id > ? AND component != 'http' ORDER BY id ASC",
-        [this.auditStartId]
-      );
-      lastActual = rows.map((r) => ({
-        id: r.id,
-        userId: r.user_id,
-        component: r.component,
-        operation: parseDetails(r.details).operation || "",
-        action: r.action
-      }));
+  try {
+    await expect
+      .poll(
+        async () => {
+          const [rows] = await this.db.execute(
+            "SELECT id, user_id, component, action, details FROM audit WHERE id > ? AND source = 'backend' AND component != 'http' ORDER BY id ASC",
+            [this.auditStartId]
+          );
+          lastActual = rows.map((r) => ({
+            id: r.id,
+            userId: r.user_id,
+            component: r.component,
+            operation: parseDetails(r.details).operation || "",
+            action: r.action
+          }));
 
-      const usedIndices = new Set();
-      for (const exp of expectedRows) {
-        const matchIdx = lastActual.findIndex(
-          (act, idx) =>
-            !usedIndices.has(idx) &&
-            act.userId === exp.userId &&
-            act.component === exp.component &&
-            act.operation === exp.operation &&
-            actionMatches(act.action, exp.action)
-        );
-        if (matchIdx === -1) {
-          return false;
+          const usedIndices = new Set();
+          for (const exp of expectedRows) {
+            const matchIdx = lastActual.findIndex(
+              (act, idx) =>
+                !usedIndices.has(idx) &&
+                act.userId === exp.userId &&
+                act.component === exp.component &&
+                act.operation === exp.operation &&
+                actionMatches(act.action, exp.action)
+            );
+            if (matchIdx === -1) {
+              return false;
+            }
+            usedIndices.add(matchIdx);
+          }
+          return true;
+        },
+        { timeout: 5000 }
+      )
+      .toBe(true);
+  } catch {
+    throw new Error(
+      `Expected audit records not found.\nExpected:\n${JSON.stringify(expectedRows, null, 2)}\nActual (id > ${this.auditStartId}):\n${JSON.stringify(lastActual, null, 2)}`
+    );
+  }
+});
+
+Given("{string} has {string} audit entries in Homekeeper", async function (residentAlias, rawCount) {
+  const account = this.getAccount(residentAlias);
+  const count = Number(rawCount);
+  for (let i = 1; i <= count; i += 1) {
+    await this.db.execute(
+      `INSERT INTO audit (user_id, component, action, source, details)
+       VALUES (?, ?, ?, 'backend', ?)`,
+      [account.sub, "task", `Seeded audit action #${i}`, JSON.stringify({ entityId: i, operation: "update" })]
+    );
+  }
+});
+
+Then("audit history list is displayed", async function () {
+  await expect(this.page.locator(".hk-audit-list")).toBeVisible();
+  const count = await this.page.locator(".hk-audit-item").count();
+  expect(count).toBeGreaterThan(0);
+});
+
+Then("audit history displays entry with component {string} and action {string}", async function (component, rawAction) {
+  const expectedAction = await resolveAuditAction(this, rawAction);
+  const items = this.page.locator(".hk-audit-item");
+  await expect(items.first()).toBeVisible();
+
+  await expect
+    .poll(async () => {
+      const count = await items.count();
+      for (let i = 0; i < count; i += 1) {
+        const item = items.nth(i);
+        const comp = ((await item.locator(".hk-audit-item__component").textContent()) || "").trim();
+        const act = ((await item.locator(".hk-audit-item__action").textContent()) || "").trim();
+        if (comp === component.trim() && actionMatches(act, expectedAction)) {
+          return true;
         }
-        usedIndices.add(matchIdx);
       }
-      return true;
-    },
-    {
-      timeout: 5000,
-      message: () =>
-        `Expected audit records not found.\nExpected:\n${JSON.stringify(expectedRows, null, 2)}\nActual (id > ${this.auditStartId}):\n${JSON.stringify(lastActual, null, 2)}`
-    }
-  ).toBe(true);
+      return false;
+    })
+    .toBe(true);
+});
+
+Then("audit history does not display action {string}", async function (rawAction) {
+  const expectedAction = await resolveAuditAction(this, rawAction);
+  await expect(
+    this.page.locator(".hk-audit-list").or(this.page.getByText("No audit entries yet")).first()
+  ).toBeVisible();
+  const actions = (await this.page.locator(".hk-audit-item__action").allTextContents()).map((t) => t.trim());
+  const found = actions.some((act) => actionMatches(act, expectedAction));
+  expect(found, `Did not expect audit action "${expectedAction}" to be displayed`).toBe(false);
+});
+
+Then("audit history displays {string} entries on the current page", async function (expectedCount) {
+  await expect(this.page.locator(".hk-audit-item")).toHaveCount(Number(expectedCount));
 });
 
 Then("no domain audit records exist in Homekeeper", async function () {

@@ -22,6 +22,8 @@ class HomekeeperWorld extends World {
     this.currentAccount = null;
     this.currentSessionId = null;
     this.auditStartId = 0;
+    this.lastApiResponse = null;
+    this.hasHouseholdDescriptionColumn = null;
     this.browser = null;
     this.context = null;
     this.page = null;
@@ -46,6 +48,12 @@ class HomekeeperWorld extends World {
 
     const [[auditRow]] = await this.db.execute("SELECT COALESCE(MAX(id), 0) AS maxId FROM audit");
     this.auditStartId = Number(auditRow?.maxId) || 0;
+
+    const [descCols] = await this.db.execute(
+      `SELECT 1 FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'household' AND COLUMN_NAME = 'description'`
+    );
+    this.hasHouseholdDescriptionColumn = descCols.length > 0;
   }
 
   async cleanup() {
@@ -100,6 +108,10 @@ class HomekeeperWorld extends World {
   resolvePlaceholders(text) {
     return text.replace(/\{([^}]+)\}/g, (match, expr) => {
       const trimmed = expr.trim();
+      const repeatMatch = /^repeat:(\d+):(.)$/i.exec(trimmed);
+      if (repeatMatch) {
+        return repeatMatch[2].repeat(Number(repeatMatch[1]));
+      }
       if (this.constants.has(trimmed)) {
         return this.constants.get(trimmed);
       }

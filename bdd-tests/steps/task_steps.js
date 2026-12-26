@@ -32,7 +32,9 @@ function buildDueDate(dueRaw, dueTimeRaw, referenceNow = new Date()) {
     const amount = Number(relTimeMatch[1]);
     const unit = relTimeMatch[2].toLowerCase();
     const unitMs = unit === "h" ? 3600 * 1000 : unit === "m" ? 60 * 1000 : 1000;
-    return new Date(referenceNow.getTime() + dayOffsetMs + amount * unitMs);
+    const due = new Date(referenceNow.getTime() + dayOffsetMs + amount * unitMs);
+    due.setMilliseconds(0);
+    return due;
   }
 
   const ymd = parseDueDateInput(dueRaw);
@@ -119,8 +121,8 @@ Given("the following tasks:", function (dataTable) {
     this.tasks.set(alias, {
       alias,
       householdAlias: (row.household || "").trim() || null,
-      name: (row.name || "").trim(),
-      description: (row.description || "").trim(),
+      name: this.resolvePlaceholders((row.name || "").trim()),
+      description: this.resolvePlaceholders((row.description || "").trim()),
       managerAlias: (row.manager || "").trim() || null,
       assigneeAlias: (row.assignee || "").trim() || null,
       cookies: rawCookies ? Number(rawCookies) : 1,
@@ -591,12 +593,24 @@ When("{string} sets task attribute {string} value to {string}", async function (
   const value = this.resolvePlaceholders(rawValue);
 
   switch (attribute.trim().toLowerCase()) {
-    case "name":
-      await this.page.locator("#task-title").fill(value);
+    case "name": {
+      const input = this.page.locator("#task-title");
+      await expect(input).toBeVisible();
+      if (value.length > 100) {
+        await input.evaluate((el) => el.removeAttribute("maxlength"));
+      }
+      await input.fill(value);
       break;
-    case "description":
-      await this.page.locator("#task-description").fill(value);
+    }
+    case "description": {
+      const input = this.page.locator("#task-description");
+      await expect(input).toBeVisible();
+      if (value.length > 2000) {
+        await input.evaluate((el) => el.removeAttribute("maxlength"));
+      }
+      await input.fill(value);
       break;
+    }
     case "due date":
       await this.page.getByLabel("Due date").fill(value ? parseDueDateInput(value) : "");
       break;
@@ -609,6 +623,47 @@ When("{string} sets task attribute {string} value to {string}", async function (
     default:
       throw new Error(`Unknown task attribute "${attribute}". Supported: name, description, due date, due time, cookies.`);
   }
+});
+
+async function resolveTaskId(world, taskAlias) {
+  const task = world.getTask(taskAlias);
+  let taskId = world.taskIds.get(taskAlias);
+  if (!taskId) {
+    const householdId = await resolveHouseholdId(world, task.householdAlias);
+    const [rows] = await world.db.execute(
+      "SELECT id FROM task WHERE household_id = ? AND name = ? ORDER BY id DESC LIMIT 1",
+      [householdId, task.name]
+    );
+    expect(rows, `Task "${taskAlias}" must exist`).toHaveLength(1);
+    taskId = rows[0].id;
+    world.taskIds.set(taskAlias, taskId);
+  }
+  return taskId;
+}
+
+When("task {string} is concurrently deleted", async function (taskAlias) {
+  const taskId = await resolveTaskId(this, taskAlias);
+  await this.db.execute("DELETE FROM task WHERE id = ?", [taskId]);
+});
+
+When("task {string} is concurrently unassigned", async function (taskAlias) {
+  const taskId = await resolveTaskId(this, taskAlias);
+  await this.db.execute("UPDATE task SET assignee_id = NULL WHERE id = ?", [taskId]);
+});
+
+When("{string} selects {string} as task form assignee", async function (actorAlias, assigneeAlias) {
+  this.getAccount(actorAlias);
+  const assignee = this.getAccount(assigneeAlias);
+  const assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
+  const label = this.page.locator("label.hk-person", { hasText: assigneeDisplay }).first();
+  await expect(label).toBeVisible();
+  await label.click();
+});
+
+When("{string} navigates to edit page of task {string}", async function (actorAlias, taskAlias) {
+  this.getAccount(actorAlias);
+  const taskId = await resolveTaskId(this, taskAlias);
+  await this.page.goto(`${this.baseUrl}/tasks/${taskId}/edit`);
 });
 
 Then("task(s) {string} do(es) not exist in Homekeeper", async function (aliasesCsv) {

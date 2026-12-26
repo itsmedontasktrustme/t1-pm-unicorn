@@ -61,10 +61,15 @@ Given("housemate(s) {string} exist(s)", async function (aliasesCsv) {
     let householdId = this.householdIds.get(hm.householdAlias);
     if (!householdId) {
       const household = this.getHousehold(hm.householdAlias);
-      const [hhResult] = await this.db.execute(
-        "INSERT INTO household (name) VALUES (?)",
-        [household.name]
-      );
+      const [hhResult] = this.hasHouseholdDescriptionColumn
+        ? await this.db.execute(
+            "INSERT INTO household (name, description) VALUES (?, ?)",
+            [household.name, household.description || null]
+          )
+        : await this.db.execute(
+            "INSERT INTO household (name) VALUES (?)",
+            [household.name]
+          );
       householdId = hhResult.insertId;
       this.householdIds.set(hm.householdAlias, householdId);
     }
@@ -223,4 +228,83 @@ Then("housemate(s) {string} do(es) not exist in Homekeeper", async function (ali
 
     expect(rows).toHaveLength(0);
   }
+});
+
+async function resolveResidentIdOnly(world, residentAlias) {
+  const cached = world.residentIds.get(residentAlias);
+  if (cached) return cached;
+  const account = world.getAccount(residentAlias);
+  const [rows] = await world.db.execute(
+    "SELECT id FROM resident WHERE auth_user_id = ?",
+    [account.sub]
+  );
+  expect(rows, `Resident "${residentAlias}" must exist`).toHaveLength(1);
+  world.residentIds.set(residentAlias, rows[0].id);
+  return rows[0].id;
+}
+
+async function resolveHouseholdIdOnly(world, householdAlias) {
+  const cached = world.householdIds.get(householdAlias);
+  if (cached) return cached;
+  const household = world.getHousehold(householdAlias);
+  const [rows] = await world.db.execute(
+    "SELECT id FROM household WHERE name = ? ORDER BY id DESC LIMIT 1",
+    [household.name]
+  );
+  expect(rows, `Household "${householdAlias}" must exist`).toHaveLength(1);
+  world.householdIds.set(householdAlias, rows[0].id);
+  return rows[0].id;
+}
+
+When("{string} navigates to profile of resident {string}", async function (actorAlias, targetAlias) {
+  this.getAccount(actorAlias);
+  const targetResidentId = await resolveResidentIdOnly(this, targetAlias);
+  await this.page.goto(`${this.baseUrl}/people/${targetResidentId}`);
+});
+
+When("{string} sends role change {string} for resident {string} in {string} via API", async function (actorAlias, action, targetAlias, householdAlias) {
+  this.getAccount(actorAlias);
+  const householdId = await resolveHouseholdIdOnly(this, householdAlias);
+  const targetResidentId = await resolveResidentIdOnly(this, targetAlias);
+
+  this.lastApiResponse = await this.page.evaluate(
+    async ({ hhId, memberId, roleAction }) => {
+      const raw = window.sessionStorage.getItem("homekeeper.e2e.auth");
+      const token = raw ? JSON.parse(raw)?.token : null;
+      const response = await fetch(
+        `/api/households/${encodeURIComponent(hhId)}/members/${encodeURIComponent(memberId)}/role`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ action: roleAction })
+        }
+      );
+      let body = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+      return { status: response.status, body };
+    },
+    { hhId: householdId, memberId: targetResidentId, roleAction: action.trim() }
+  );
+});
+
+When("{string} concurrently loses the manager role in {string}", async function (residentAlias, householdAlias) {
+  const householdId = await resolveHouseholdIdOnly(this, householdAlias);
+  const residentId = await resolveResidentIdOnly(this, residentAlias);
+
+  const [hmRows] = await this.db.execute(
+    "SELECT id FROM housemate WHERE household_id = ? AND resident_id = ?",
+    [householdId, residentId]
+  );
+  expect(hmRows, `Housemate "${residentAlias}" in "${householdAlias}" must exist`).toHaveLength(1);
+  await this.db.execute(
+    "DELETE FROM housemate_role WHERE housemate_id = ? AND role = 'manager'",
+    [hmRows[0].id]
+  );
 });

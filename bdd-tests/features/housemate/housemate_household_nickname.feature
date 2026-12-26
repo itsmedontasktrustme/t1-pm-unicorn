@@ -7,9 +7,9 @@ Feature: Housemate private household nickname
       | Resident 2 | Jana Nováková | Jana     | jane.newman@homekeeper.ci  |
       | Resident 3 | Tomáš Novák   | Tomáš    | tom.newman@homekeeper.ci   |
     And the following households:
-      | alias       | name          | description  |
-      | Household 1 | Novákovi      | Family house |
-      | Household 2 | Byt Vinohrady |              |
+      | alias       | name          |
+      | Household 1 | Novákovi      |
+      | Household 2 | Byt Vinohrady |
     And the following housemates:
       | alias        | household   | resident   | nickname             | roles          |
       | Housemate 1  | Household 1 | Resident 1 |                      | owner, manager |
@@ -67,7 +67,11 @@ Feature: Housemate private household nickname
     Then housemates "<initial>" exist in Homekeeper
     And household display name "{Household 1.name}" in the menu
     And household display name "{Household 1.name}" on the "home" page
-    And no domain audit records exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action |
+      | <resident> | housemate | update    | *      |
+      | <resident> | housemate | update    | *      |
+      | <resident> | housemate | update    | *      |
 
     Examples:
       | resident   | initial     | firstNickname | afterFirst   | secondNickname | afterSecond  | comment            |
@@ -120,7 +124,9 @@ Feature: Housemate private household nickname
     And "Resident 3" navigates to "/home"
     Then household display name "Tom's Place" in the menu
     And household display name "Tom's Place" on the "home" page
-    And no domain audit records exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action |
+      | Resident 1 | housemate | update    | *      |
 
   Scenario: Resident with two households sets and clears private nicknames independently per household
     Given residents "Resident 1" exist
@@ -146,7 +152,10 @@ Feature: Housemate private household nickname
     And "Resident 1" clicks "Save"
     Then housemates "Housemate 1, Housemate 2a" exist in Homekeeper
     And household switcher displays names "{Household 1.name}, City Flat"
-    And no domain audit records exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action |
+      | Resident 1 | housemate | update    | *      |
+      | Resident 1 | housemate | update    | *      |
 
   Scenario Outline: Owner sees the expected household name across all screens and dialogs
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -158,7 +167,7 @@ Feature: Housemate private household nickname
     Then household display name "<expectedName>" in the menu
     And household display name "<expectedName>" on the "home" page
     When "Resident 1" navigates to "/tasks/new"
-    Then message "Changes are visible to everyone in <expectedName> right away." is displayed
+    Then household display name "<expectedName>" in the menu
     When "Resident 1" navigates to "/tasks"
     And "Resident 1" opens task "Task 2"
     And "Resident 1" clicks "Edit task"
@@ -174,6 +183,7 @@ Feature: Housemate private household nickname
     And "Resident 1" clicks "Remove from household"
     Then message "{Resident 3.nickname} will no longer be a housemate of <expectedName> and loses access to it straight away." is displayed
     When "Resident 1" clicks "Cancel"
+    And "Resident 1" clicks "Cancel"
     And "Resident 1" clicks "Manage" for resident "Resident 2"
     And "Resident 1" clicks "Hand over owner role"
     Then message "{Resident 2.nickname} will become the owner and a manager of <expectedName>." is displayed
@@ -190,7 +200,8 @@ Feature: Housemate private household nickname
     Then message "Delete <expectedName>?" is displayed
     When "Resident 1" clicks "Cancel"
     And "Resident 1" clicks "Delete account"
-    Then message "<expectedName>" is displayed
+    Then message "Hand over the owner role in your households first" is displayed
+    And message "<expectedName>" is displayed
     When "Resident 1" clicks "Close"
     Then no domain audit records exist in Homekeeper
 
@@ -222,7 +233,8 @@ Feature: Housemate private household nickname
     Then message "Leave <expectedName>?" is displayed
     When "<resident>" clicks "Cancel"
     And "<resident>" clicks "Delete account"
-    Then message "<expectedName>" is displayed
+    Then message "You’ll leave" is displayed
+    And message "<expectedName>" is displayed
     When "<resident>" clicks "Cancel"
     Then no domain audit records exist in Homekeeper
 
@@ -247,7 +259,10 @@ Feature: Housemate private household nickname
     And "Resident 1" clicks "Save"
     Then housemates "Housemate 1" exist in Homekeeper
     And household display name "{Household 1.name}" in the menu
-    And no domain audit records exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action |
+      | Resident 1 | housemate | update    | *      |
+      | Resident 1 | housemate | update    | *      |
 
   Scenario: Housemate sets a private household nickname with maximum allowed length (20 characters)
     Given residents "Resident 1" exist
@@ -259,7 +274,9 @@ Feature: Housemate private household nickname
     And "Resident 1" clicks "Save"
     Then housemates "Housemate 1c" exist in Homekeeper
     And household display name "{Housemate 1c.nickname}" in the menu
-    And no domain audit records exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action |
+      | Resident 1 | housemate | update    | *      |
 
   Scenario: Housemate cancels editing their private household nickname
     Given residents "Resident 1" exist

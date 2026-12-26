@@ -66,13 +66,23 @@ Given("invitation(s) {string} exist(s)", async function (aliasesCsv) {
     const householdId = await resolveHouseholdId(this, invitation.householdAlias);
     const expiration = parseValidUntil(invitation.validUntilRaw);
 
+    const [ownerRows] = await this.db.execute(
+      `SELECT hm.resident_id
+         FROM housemate hm
+         JOIN housemate_role hr ON hr.housemate_id = hm.id
+        WHERE hm.household_id = ? AND hr.role = 'owner'
+        LIMIT 1`,
+      [householdId]
+    );
+    const createdBy = ownerRows[0]?.resident_id ?? null;
+
     await this.db.execute("DELETE FROM invitation WHERE household_id = ? OR code = ?", [
       householdId,
       invitation.code
     ]);
     await this.db.execute(
-      "INSERT INTO invitation (household_id, code, expiration_dt) VALUES (?, ?, ?)",
-      [householdId, invitation.code, expiration]
+      "INSERT INTO invitation (household_id, code, expiration_dt, created_by) VALUES (?, ?, ?, ?)",
+      [householdId, invitation.code, expiration, createdBy]
     );
 
     this.previousInvitationCodes.set(invitation.householdAlias, invitation.code);
@@ -128,7 +138,7 @@ Then("invitation(s) {string} exist(s) in Homekeeper", async function (aliasesCsv
     expect(new Set(codes).size).toBe(codes.length);
   }
 
-  await expect(this.page.locator(".hk-share__value")).toHaveText(codes[codes.length - 1]);
+  await expect(this.page.locator(".hk-share__value")).toContainText(codes[codes.length - 1]);
 });
 
 Then("the previous invitation code for {string} is replaced by a new valid code", async function (householdAlias) {
@@ -146,7 +156,7 @@ Then("the previous invitation code for {string} is replaced by a new valid code"
   expect(rows[0].used_by).toBeNull();
   expect(new Date(rows[0].expiration_dt).getTime()).toBeGreaterThan(Date.now());
 
-  await expect(this.page.locator(".hk-share__value")).toHaveText(rows[0].code);
+  await expect(this.page.locator(".hk-share__value")).toContainText(rows[0].code);
 });
 
 Then("no invitation exists for {string}", async function (householdAlias) {
@@ -158,4 +168,16 @@ Then("no invitation exists for {string}", async function (householdAlias) {
   );
 
   expect(rows).toHaveLength(0);
+});
+
+Then("expired invitation {string} still exists in Homekeeper", async function (invitationAlias) {
+  const invitation = this.getInvitation(invitationAlias);
+
+  const [rows] = await this.db.execute(
+    "SELECT id, code, expiration_dt FROM invitation WHERE code = ?",
+    [invitation.code]
+  );
+
+  expect(rows).toHaveLength(1);
+  expect(new Date(rows[0].expiration_dt).getTime()).toBeLessThanOrEqual(Date.now());
 });

@@ -28,6 +28,10 @@ async function getButtonScope(page) {
   if ((await nicknameForm.count()) > 0 && (await nicknameForm.isVisible())) {
     return nicknameForm;
   }
+  const residentNicknameForm = page.locator(".hk-nickname--editing");
+  if ((await residentNicknameForm.count()) > 0 && (await residentNicknameForm.isVisible())) {
+    return residentNicknameForm;
+  }
   const taskDetail = page.locator(".hk-tasks__detail");
   if ((await taskDetail.count()) > 0 && (await taskDetail.isVisible())) {
     return taskDetail;
@@ -35,23 +39,27 @@ async function getButtonScope(page) {
   return page;
 }
 
-async function findButtonOrLink(scope, resolved) {
+async function findButtonOrLink(scope, resolved, { wait = false } = {}) {
   const exact = scope
     .getByRole("button", { name: resolved, exact: true })
     .or(scope.getByRole("link", { name: resolved, exact: true }));
+  const fuzzy = scope
+    .getByRole("button", { name: resolved })
+    .or(scope.getByRole("link", { name: resolved }));
+  if (wait) {
+    await fuzzy.first().waitFor({ state: "attached" });
+  }
   if ((await exact.count()) > 0) {
     return exact;
   }
-  return scope
-    .getByRole("button", { name: resolved })
-    .or(scope.getByRole("link", { name: resolved }));
+  return fuzzy;
 }
 
 When("{string} clicks {string}", async function (alias, label) {
   this.getAccount(alias);
   const resolved = this.resolvePlaceholders(label);
   const scope = await getButtonScope(this.page);
-  const target = await findButtonOrLink(scope, resolved);
+  const target = await findButtonOrLink(scope, resolved, { wait: true });
   await target.click();
 });
 
@@ -119,7 +127,7 @@ Then("message {string} is not displayed", async function (message) {
 Then("button {string} is displayed", async function (label) {
   const resolved = this.resolvePlaceholders(label);
   const scope = await getButtonScope(this.page);
-  const target = await findButtonOrLink(scope, resolved);
+  const target = await findButtonOrLink(scope, resolved, { wait: true });
   await expect(target).toBeVisible();
 });
 
@@ -134,7 +142,9 @@ Then("button {string} is disabled", async function (label) {
   const resolved = this.resolvePlaceholders(label);
   const scope = await getButtonScope(this.page);
   const exact = scope.getByRole("button", { name: resolved, exact: true });
-  const target = (await exact.count()) > 0 ? exact : scope.getByRole("button", { name: resolved });
+  const fuzzy = scope.getByRole("button", { name: resolved });
+  await fuzzy.first().waitFor({ state: "attached" });
+  const target = (await exact.count()) > 0 ? exact : fuzzy;
   await expect(target).toBeDisabled();
 });
 
