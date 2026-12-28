@@ -37,6 +37,8 @@ services:
 
   audit:
     build:
+      args:
+      - NODE_ENV=development
       context: audit
       target: development
     command: npm run dev
