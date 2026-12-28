@@ -6,6 +6,7 @@ import homeIcon from "./assets/home-green.svg";
 import tasksIcon from "./assets/tasks-green.svg";
 import peopleIcon from "./assets/members-green.svg";
 import settingsIcon from "./assets/settings-green.svg";
+import historyIcon from "./assets/book-green.svg";
 import HouseholdPage from "./pages/household/HouseholdPage";
 import TasksPage from "./pages/tasks/TasksPage";
 import TaskDetail from "./pages/tasks/TaskDetail";
@@ -15,6 +16,7 @@ import PeoplePage from "./pages/people/PeoplePage";
 import ProfilePage from "./pages/profile/ProfilePage";
 import HousemateProfilePage from "./pages/profile/HousemateProfilePage";
 import SettingsPage from "./pages/SettingsPage";
+import HistoryPage from "./pages/history/HistoryPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import UiStatesPage from "./pages/UiStatesPage";
 import SignInPage from "./pages/auth/SignInPage";
@@ -33,12 +35,14 @@ import "./styles/auth.css";
 import "./styles/household.css";
 import "./styles/people.css";
 import "./styles/profile.css";
+import "./styles/history.css";
 import "./styles/tasks.css";
 
 const navItems = [
   { id: "home", path: "/home", label: "Home", icon: homeIcon },
   { id: "tasks", path: "/tasks", label: "Tasks", icon: tasksIcon },
   { id: "people", path: "/people", label: "People", icon: peopleIcon },
+  { id: "history", path: "/history", label: "History", icon: historyIcon },
   { id: "settings", path: "/settings", label: "Settings", icon: settingsIcon },
 ];
 
@@ -214,13 +218,14 @@ function AppContent() {
           <Route path="/people" element={<PeoplePage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/people/:memberId" element={<HousemateProfilePage />} />
+          <Route path="/history" element={<HistoryPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           {process.env.NODE_ENV !== "production" && <Route path="/ui-states" element={<UiStatesPage />} />}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
 
-      <nav className="bottom-nav" aria-label="Main navigation">
+      <nav className="bottom-nav nav-with-history" aria-label="Main navigation">
         {navItems.map((item) => (
           <button
             key={item.id}

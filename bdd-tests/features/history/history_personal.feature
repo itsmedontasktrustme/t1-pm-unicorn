@@ -86,10 +86,14 @@ Feature: Personal history across households
     And tasks "Task 1, Task 2" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/history?view=mine"
-    Then message "5 · {Housemate 1a.nickname}" is displayed
-    And message "8 · {Housemate 2a.nickname}" is displayed
-    And message "{Housemate 1a.nickname}" is displayed
-    And message "{Housemate 2a.nickname}" is displayed
+    Then personal history displays per-household cookie split:
+      | household               | cookies |
+      | {Housemate 1a.nickname} | 5       |
+      | {Housemate 2a.nickname} | 8       |
+    And personal history lists completed tasks:
+      | task   | household               | cookies |
+      | Task 1 | {Housemate 1a.nickname} | 5       |
+      | Task 2 | {Housemate 2a.nickname} | 8       |
     And no domain audit records exist in Homekeeper
 
   Scenario: Personal history displays empty state when resident has not completed any tasks

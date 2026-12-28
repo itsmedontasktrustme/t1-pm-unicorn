@@ -45,7 +45,7 @@ Feature: Resident deletion
     And message "You’ll leave" is displayed
     And message "{Household 1.name}" is displayed
     And message "Tasks assigned to you there become Available again." is displayed
-    And message "Your completed tasks and cookies stay in those households under your nickname." is displayed
+    And message "Your completed tasks and cookies stay in their history under your nickname." is displayed
     And message "Your name and e-mail are deleted." is displayed
     And message "This can’t be undone." is displayed
     And button "Cancel" is displayed

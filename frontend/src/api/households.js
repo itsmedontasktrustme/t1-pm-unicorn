@@ -6,6 +6,7 @@
  * Connected to the backend:
  *   HK-64 Create household · HK-61 Household view · HK-67 Resident / housemate profile
  *   HK-52 Roles · HK-273 Invitations (7 days, single use, joining makes a housemate straight away)
+ *   HK-88 / HK-91 History overview (completed tasks and cookies)
  *   HK-278 Leaving, removing a housemate, deleting a household and the account (Business Rules 1.5, 1.6, BR-RES-08…12)
  *
  * Shapes:
@@ -566,6 +567,79 @@ export async function getMemberProfile(user, householdId, memberId) {
       done: completed.length,
       doneThisWeek: completed.filter((task) => new Date(task.completedAt).getTime() >= weekAgo).length
     }
+  });
+}
+
+function nameOf(household, memberId) {
+  if (!memberId) {
+    return "No assignee";
+  }
+  const person = [...household.members, ...(household.former || [])].find((member) => member.id === memberId);
+  return person?.name || "Former housemate";
+}
+
+/**
+ * US10 steps 2–5 (HK-90): completed tasks of one household, newest first, with assignee,
+ * who marked it done and cookies, plus every housemate's total cookies.
+ */
+export async function listHouseholdHistory(user, householdId) {
+  if (!USE_PLACEHOLDER_API) {
+    return (await request(user, "GET", `/households/${encodeURIComponent(householdId)}/history`)).history;
+  }
+  const { id } = residentOf(user);
+  const household = load().households.find((item) => item.id === householdId);
+
+  if (!household || !isMember(household, id)) {
+    await delay();
+    throw new ApiError("not-found", "Household not found.");
+  }
+
+  const completed = (household.completed || [])
+    .map((task) => ({
+      ...task,
+      assigneeName: nameOf(household, task.memberId),
+      markedByName: nameOf(household, task.markedById || task.memberId)
+    }))
+    .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+
+  // BR-HH-55: residents who left still count with the cookies they got here.
+  const totals = [...household.members, ...(household.former || []).filter((person) => person.cookies > 0)]
+    .map((member) => ({ id: member.id, name: member.name, cookies: member.cookies }))
+    .sort((a, b) => b.cookies - a.cookies);
+
+  return delay({ meId: id, householdName: householdName(household, id), completed, totals });
+}
+
+/** US10 2a–2b (HK-87): the resident's own completed tasks and cookies across all households. */
+export async function listMyHistory(user) {
+  if (!USE_PLACEHOLDER_API) {
+    return (await request(user, "GET", "/me/history")).history;
+  }
+  const { id } = residentOf(user);
+  const households = load().households.filter((household) => isMember(household, id));
+
+  const perHousehold = households.map((household) => ({
+    ...householdSummary(household, id),
+    cookies: household.members.find((member) => member.id === id).cookies
+  }));
+
+  const completed = households
+    .flatMap((household) =>
+      (household.completed || [])
+        .filter((task) => task.memberId === id)
+        .map((task) => ({
+          ...task,
+          householdName: householdName(household, id),
+          markedByName: nameOf(household, task.markedById || task.memberId)
+        }))
+    )
+    .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+
+  return delay({
+    meId: id,
+    totalCookies: perHousehold.reduce((sum, item) => sum + item.cookies, 0),
+    perHousehold,
+    completed
   });
 }
 

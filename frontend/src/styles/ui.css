@@ -624,7 +624,7 @@ textarea.hk-field__control {
   }
 }
 
-/* ---------- Segmented control (Create | Join) ---------- */
+/* ---------- Segmented control (Create | Join, Household | Mine | Audit) ---------- */
 .hk-segmented {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);

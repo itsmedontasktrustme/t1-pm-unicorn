@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 import {
   ClerkProvider as RealClerkProvider,
   HandleSSOCallback as RealHandleSSOCallback,
@@ -31,17 +31,14 @@ function MockClerkProvider({ children }) {
   const [session, setSession] = useState(readMockSession);
   const getToken = useCallback(async () => session?.token || null, [session?.token]);
 
-  if (session) {
-    window.Clerk = { session: { ...session, getToken } };
-  }
-
   const signOut = useCallback(async () => {
     window.sessionStorage.removeItem(SESSION_KEY);
     window.Clerk = undefined;
     setSession(null);
   }, []);
 
-  useEffect(() => {
+  // Restore the session before page effects fetch data, including on StrictMode remounts.
+  useLayoutEffect(() => {
     window.Clerk = session ? { session: { ...session, getToken } } : undefined;
     return () => {
       window.Clerk = undefined;

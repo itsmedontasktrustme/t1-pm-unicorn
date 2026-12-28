@@ -128,6 +128,9 @@ Then("personal history displays per-household cookie split:", async function (da
 
   const splitEls = this.page.locator(".hk-mine-total__split > span");
   await expect(splitEls).toHaveCount(expected.length);
+  for (const split of await splitEls.all()) {
+    await expect(split).toBeVisible();
+  }
 
   const actual = (await splitEls.allTextContents()).map((t) => t.trim());
   for (const expText of expected) {
@@ -154,6 +157,7 @@ Then("personal history lists completed tasks:", async function (dataTable) {
   const count = await items.count();
   for (let i = 0; i < count; i += 1) {
     const item = items.nth(i);
+    await expect(item.locator(".hk-hh-tag")).toBeVisible();
     actual.push({
       title: (await item.locator(".hk-done__title").textContent()).trim(),
       householdName: (await item.locator(".hk-hh-tag").textContent()).trim(),
