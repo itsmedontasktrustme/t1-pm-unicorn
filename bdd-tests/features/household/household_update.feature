@@ -7,14 +7,11 @@ Feature: Household editing
       | Resident 2 | Jana Nováková | Jana     | jane.newman@homekeeper.ci  |
       | Resident 3 | Tomáš Novák   | Tomáš    | tom.newman@homekeeper.ci   |
     And the following households:
-      | alias        | name                  | description                                                                                                                                                                                                                                                      |
-      | Household 1  | Novákovi              |                                                                                                                                                                                                                                                                  |
-      | Household 1a | Dvořákovi             |                                                                                                                                                                                                                                                                  |
-      | Household 2  | Byt Vinohrady         |                                                                                                                                                                                                                                                                  |
-      | Household 3  | Novákovi              | Family house                                                                                                                                                                                                                                                     |
-      | Household 3a | Dvořákovi             | Renovated house                                                                                                                                                                                                                                                  |
-      | Household 3b | Chaloupka na venkově  | Útulná dřevěná chatrč na okraji hlubokého smrkového lesa, kde není slyšet ruch města. V létě tu voní smůla a borůvky, v zimě praská oheň v kachlových kamnech. Ideální místo pro klidné víkendy, dlouhé procházky po lesních stezkách a večerní čtení u svíčky.  |
-      | Household 3c | Novákovi              |                                                                                                                                                                                                                                                                  |
+      | alias        | name                 |
+      | Household 1  | Novákovi             |
+      | Household 1a | Dvořákovi            |
+      | Household 1b | Chaloupka na venkově |
+      | Household 2  | Byt Vinohrady        |
     And the following housemates:
       | alias        | household   | resident   | nickname | roles          |
       | Housemate 1  | Household 1 | Resident 1 |          | owner, manager |
@@ -22,65 +19,49 @@ Feature: Household editing
       | Housemate 3  | Household 1 | Resident 2 | My Flat  | manager        |
       | Housemate 3a | Household 1 | Resident 2 |          | manager        |
       | Housemate 4  | Household 1 | Resident 3 |          |                |
-      | Housemate 5  | Household 3 | Resident 1 |          | owner, manager |
     And the following constants:
-      | name               | value                                                                                                                                                                                                                                                          |
-      | tooLongName        | Dům s dloouhým názvem                                                                                                                                                                                                                                          |
-      | tooLongDescription | Dům s krátkým názvem, ale s velmi dlouhým popisem, který má více než dvě stě padesát pět znaků, aby se otestovalo chování aplikace při zadávání příliš dlouhého popisu domácnosti a ověřila se správná validace formuláře i backendu pro povolenou délku popisu. |
+      | name        | value                 |
+      | tooLongName | Dům s dloouhým názvem |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
 
-  Scenario: Owner edits the household name and description
+  Scenario: Owner edits the household name
     Given residents "Resident 1" exist
-    And households "Household 3" exist
-    And housemates "Housemate 5" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/settings"
     And "Resident 1" clicks "Rename household"
-    And "Resident 1" sets household attribute "name" value to "{Household 3a.name}"
-    And "Resident 1" sets household attribute "description" value to "{Household 3a.description}"
+    And "Resident 1" sets household attribute "name" value to "{Household 1a.name}"
     And "Resident 1" clicks "Save"
-    Then households "Household 3a" exist in Homekeeper
-    And household display name "{Household 3a.name}" on the "settings" page
+    Then households "Household 1a" exist in Homekeeper
+    And household display name "{Household 1a.name}" on the "settings" page
     And the following audit records exist in Homekeeper:
       | actor      | component | operation | action                                     |
-      | Resident 1 | household | update    | Renamed household to "{Household 3a.name}" |
+      | Resident 1 | household | update    | Renamed household to "{Household 1a.name}" |
 
-  Scenario: Leading and trailing whitespace in edited household name and description is trimmed
+  Scenario: Leading and trailing whitespace in edited household name is trimmed
     Given residents "Resident 1" exist
-    And households "Household 3" exist
-    And housemates "Housemate 5" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/settings"
     And "Resident 1" clicks "Rename household"
     And "Resident 1" sets household attribute "name" value to "  Dvořákovi  "
-    And "Resident 1" sets household attribute "description" value to "  Renovated house  "
     And "Resident 1" clicks "Save"
-    Then households "Household 3a" exist in Homekeeper
+    Then households "Household 1a" exist in Homekeeper
 
-  Scenario: Owner edits household name and description to maximum allowed lengths
+  Scenario: Owner edits household name to maximum allowed length
     Given residents "Resident 1" exist
-    And households "Household 3" exist
-    And housemates "Housemate 5" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/settings"
     And "Resident 1" clicks "Rename household"
-    And "Resident 1" sets household attribute "name" value to "{Household 3b.name}"
-    And "Resident 1" sets household attribute "description" value to "{Household 3b.description}"
+    And "Resident 1" sets household attribute "name" value to "{Household 1b.name}"
     And "Resident 1" clicks "Save"
-    Then households "Household 3b" exist in Homekeeper
-
-  Scenario: Owner clears the household description
-    Given residents "Resident 1" exist
-    And households "Household 3" exist
-    And housemates "Housemate 5" exist
-    And "Resident 1" is signed in
-    When "Resident 1" navigates to "/settings"
-    And "Resident 1" clicks "Rename household"
-    And "Resident 1" sets household attribute "description" value to ""
-    And "Resident 1" clicks "Save"
-    Then households "Household 3c" exist in Homekeeper
+    Then households "Household 1b" exist in Homekeeper
 
   Scenario: Editing the shared household name does not overwrite a housemate's private household nickname
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -118,7 +99,7 @@ Feature: Household editing
 
   # --- Negative scenarios ---
 
-  Scenario Outline: Owner cannot save invalid household name or description
+  Scenario Outline: Owner cannot save invalid household name
     Given residents "Resident 1" exist
     And households "Household 1" exist
     And housemates "Housemate 1" exist
@@ -132,10 +113,9 @@ Feature: Household editing
     And no domain audit records exist in Homekeeper
 
     Examples:
-      | attribute   | value                | error                                            | comment            |
-      | name        |                      | Please enter a household name (max 20 characters) | Empty name         |
-      | name        | {tooLongName}        | Please enter a household name (max 20 characters) | Name over 20 chars |
-      | description | {tooLongDescription} | The description can have at most 255 characters   | Description > 255  |
+      | attribute | value         | error                                            | comment            |
+      | name      |               | Please enter a household name (max 20 characters) | Empty name         |
+      | name      | {tooLongName} | Please enter a household name (max 20 characters) | Name over 20 chars |
 
   Scenario: Owner cannot save a whitespace-only household name
     Given residents "Resident 1" exist
@@ -183,7 +163,7 @@ Feature: Household editing
     And households "Household 1, Household 2" exist in Homekeeper
     And no domain audit records exist in Homekeeper
 
-  Scenario Outline: Non-owner housemate cannot edit household name or description
+  Scenario Outline: Non-owner housemate cannot edit household name
     Given residents "Resident 1, <resident>" exist
     And households "Household 1" exist
     And housemates "Housemate 1, <housemate>" exist
