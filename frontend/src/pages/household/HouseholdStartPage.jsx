@@ -245,10 +245,10 @@ function JoinFlow({ initialCode, onDone }) {
 function HouseholdStartPage({ mode }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { openNewHousehold } = useCurrentHousehold();
+  const { selectNewHousehold } = useCurrentHousehold();
 
   const handleDone = (household, how) => {
-    openNewHousehold(household);
+    selectNewHousehold(household.id);
     navigate(`/home?${how}=1`);
   };
 

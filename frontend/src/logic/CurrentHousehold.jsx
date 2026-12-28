@@ -56,9 +56,9 @@ export function CurrentHouseholdProvider({ children }) {
 
   const refresh = useCallback(() => setReloadKey((key) => key + 1), []);
 
-  // Home needs the confirmed membership before it decides whether to redirect to Welcome.
-  const openNewHousehold = useCallback(({ id, name }) => {
-    setHouseholds((list) => [...(list || []).filter((item) => item.id !== id), { id, name }]);
+  const selectNewHousehold = useCallback((id) => {
+    // Home must wait for the new membership before checking for an empty list.
+    setHouseholds(null);
     select(id);
     refresh();
   }, [select, refresh]);
@@ -71,10 +71,10 @@ export function CurrentHouseholdProvider({ children }) {
       error,
       isLoading: households === null && !error,
       select,
-      openNewHousehold,
+      selectNewHousehold,
       refresh
     };
-  }, [households, currentId, error, select, openNewHousehold, refresh]);
+  }, [households, currentId, error, select, selectNewHousehold, refresh]);
 
   return <CurrentHouseholdContext.Provider value={value}>{children}</CurrentHouseholdContext.Provider>;
 }
