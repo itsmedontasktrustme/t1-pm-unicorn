@@ -79,7 +79,7 @@ function HouseholdPage() {
     );
   }
 
-  if (isLoading || !household) {
+  if (isLoading || !household || household.id !== currentId) {
     return <LoadingState label="Loading your household…" count={2} />;
   }
 
@@ -99,7 +99,7 @@ function HouseholdPage() {
       {(justCreated || justJoined) && (
         <div className="hk-household__ready" role="status">
           <div>
-            <strong>{justCreated ? `${household.name} is ready!` : `Welcome to ${household.name}!`}</strong>
+            <strong>{justCreated ? `${current.name} is ready!` : `Welcome to ${current.name}!`}</strong>
             <p>
               {justCreated
                 ? "You’re the owner and a manager. Invite the people you live with to get started."
@@ -110,7 +110,7 @@ function HouseholdPage() {
       )}
 
       <div className="hk-household__head">
-        <h2>{household.name}</h2>
+        <h2>{current.name}</h2>
         {me && <RoleChips roles={me.roles} />}
       </div>
 

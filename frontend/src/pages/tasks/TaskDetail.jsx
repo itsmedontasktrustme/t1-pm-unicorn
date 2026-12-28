@@ -129,6 +129,7 @@ function TaskDetail() {
   }
 
   const isMine = task.assigneeId === me.id;
+  const returningAssignee = members.find((member) => member.id === task.assigneeId);
   const overdue = isOverdue(task);
 
   const run = async (action, after) => {
@@ -343,7 +344,7 @@ function TaskDetail() {
       <ConfirmSheet
         open={sheet === "return"}
         title="Return this task?"
-        text={`“${task.title}” goes back to TO DO${task.assigneeName ? ` and stays with ${task.assigneeName}` : ""}. Its cookies are no longer counted.`}
+        text={`“${task.title}” goes back to TO DO${returningAssignee ? ` and stays with ${returningAssignee.name}` : ""}. Its cookies are no longer counted.`}
         cancel="Cancel"
         confirm="Return task"
         busy={busy}

@@ -51,7 +51,7 @@ function HouseholdCard({ household, me, onLeave, onDelete, onRename }) {
         </>
       ) : (
         <>
-          <p className="hk-muted">You can leave this household. Your completed tasks and cookies stay with the household.</p>
+          <p className="hk-muted">You can leave this household. Your completed tasks and cookies stay in its history.</p>
           <div className="hk-card__actions hk-settings__actions">
             <button type="button" className="hk-btn hk-btn--danger-quiet" onClick={onLeave}>
               Leave household

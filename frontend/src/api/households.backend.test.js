@@ -7,6 +7,8 @@ import {
   joinWithCode,
   getHousehold,
   getMemberProfile,
+  listHouseholdHistory,
+  listMyHistory,
   renameHousehold,
   listMyHouseholds,
   listMyMemberships,
@@ -71,6 +73,16 @@ test("HK-273: invitation functions call the backend", async () => {
 
   await joinWithCode(user, " hk-7k2m-5p ");
   expect(request).toHaveBeenLastCalledWith(user, "POST", "/invitations/join", { code: "HK-7K2M-5P" });
+});
+
+test("HK-88 / HK-91: history functions call the backend", async () => {
+  request.mockResolvedValue({ history: { meId: "7" } });
+
+  await expect(listHouseholdHistory(user, "2")).resolves.toEqual({ meId: "7" });
+  expect(request).toHaveBeenLastCalledWith(user, "GET", "/households/2/history");
+
+  await expect(listMyHistory(user)).resolves.toEqual({ meId: "7" });
+  expect(request).toHaveBeenLastCalledWith(user, "GET", "/me/history");
 });
 
 test("renames the shared household", async () => {
