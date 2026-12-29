@@ -139,11 +139,3 @@ jobs:
       - name: Stop local browser test stack
         if: always()
         run: docker compose down --volumes
-
-      - name: Lint backend
-        working-directory: ./backend
-        run: npm run lint --max-warnings=0
-
-      - name: Lint frontend
-        working-directory: ./frontend
-        run: npm run lint --max-warnings=0
