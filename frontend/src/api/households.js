@@ -27,6 +27,9 @@ import { ApiError, request, USE_PLACEHOLDER_API } from "./client";
 
 export { ApiError };
 
+// BR-HH-04, as the backend: the same answer for an unknown household and for somebody else's.
+export const NOT_MEMBER = "You are not a housemate of this household";
+
 const STORAGE_KEY = "homekeeper.placeholder.households.v8";
 // Simulated network latency so loading states are visible; none in tests.
 const LATENCY_MS = process.env.NODE_ENV === "test" ? 0 : 350;
@@ -352,7 +355,7 @@ export async function getHousehold(user, householdId) {
 
   if (!household || !isMember(household, id)) {
     await delay();
-    throw new ApiError("not-found", "Household not found.");
+    throw new ApiError("not-member", NOT_MEMBER, 403);
   }
   return delay({ ...household, ...householdSummary(household, id), meId: id });
 }
@@ -361,12 +364,11 @@ export async function renameHousehold(user, householdId, name) {
   if (!USE_PLACEHOLDER_API) {
     return (await request(user, "PATCH", `/households/${encodeURIComponent(householdId)}`, { name })).household;
   }
-  const { data, household, me } = ownerContext(user, householdId, "Only the owner can rename a household.");
+  const { data, household, me } = ownerContext(user, householdId, "Only the owner can edit this household");
   const fields = validateHousehold(name);
   if (fields.name) throw new ApiError("invalid", fields.name, 400, fields);
   if (ownsHouseholdNamed(data, me.id, name, householdId)) {
-    const message = "The owner already owns a household with this name";
-    throw new ApiError("duplicate-household-name", message, 409, { name: message });
+    throw new ApiError("duplicate-household-name", HOUSEHOLD_MESSAGES.duplicateName, 409, { name: HOUSEHOLD_MESSAGES.duplicateName });
   }
   household.name = name.trim();
   save(data);
@@ -410,7 +412,7 @@ function ownerContext(user, householdId, deniedMessage) {
   const me = household?.members.find((member) => member.id === id);
 
   if (!household || !me) {
-    throw new ApiError("not-found", "Household not found.", 404);
+    throw new ApiError("not-member", NOT_MEMBER, 403);
   }
   if (!me.roles.includes("owner")) {
     throw new ApiError("not-owner", deniedMessage, 403);
@@ -591,7 +593,7 @@ export async function listHouseholdHistory(user, householdId) {
 
   if (!household || !isMember(household, id)) {
     await delay();
-    throw new ApiError("not-found", "Household not found.");
+    throw new ApiError("not-member", NOT_MEMBER, 403);
   }
 
   const completed = (household.completed || [])
@@ -662,7 +664,7 @@ function memberContext(user, householdId) {
   const household = data.households.find((item) => item.id === householdId);
   const me = household?.members.find((member) => member.id === id);
   if (!household || !me) {
-    throw new ApiError("not-found", "Household not found.", 404);
+    throw new ApiError("not-member", NOT_MEMBER, 403);
   }
   return { data, household, me };
 }

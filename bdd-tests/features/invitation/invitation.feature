@@ -43,7 +43,7 @@ Feature: Invitation
       | actor      | component  | operation | action                                   |
       | Resident 1 | invitation | create    | Created invitation code *, valid 7 days  |
 
-  Scenario: Creating a new invitation replaces the previous code
+  Scenario: Creating a new invitation keeps the previous code valid
     Given residents "Resident 1, Resident 3" exist
     And households "Household 1" exist
     And housemates "Housemate 1" exist
@@ -52,22 +52,25 @@ Feature: Invitation
     And "Resident 1" selects "Household 1" in the household switcher
     When "Resident 1" navigates to "/people"
     And "Resident 1" clicks "New code"
-    Then message "The household’s current code will stop working." is displayed
+    Then message "Existing codes stay valid." is displayed
     When "Resident 1" clicks "Create invitation"
     Then message "Invitation ready" is displayed
-    And the previous invitation code for "Household 1" is replaced by a new valid code
-    And invitations "Invitation 1" exist in Homekeeper
+    And "Household 1" has a new valid invitation code and invitation "Invitation 1" is still valid
+    When "Resident 1" clicks "Done"
+    Then message "{Invitation 1.code}" is displayed
     When "Resident 1" signs out
     And "Resident 3" signs in with Google
     And "Resident 3" navigates to "/household/join"
     And "Resident 3" enters the invitation code "{Invitation 1.code}"
     And "Resident 3" clicks "Check code"
-    Then message "This invitation is invalid or has expired" is displayed
-    And message "Ask the owner for a new one." is displayed
-    And housemates "Housemate 4" do not exist in Homekeeper
+    And "Resident 3" clicks "Join household"
+    Then "home" page is displayed
+    And housemates "Housemate 4" exist in Homekeeper
     And the following audit records exist in Homekeeper:
-      | actor      | component  | operation | action                                  |
-      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days |
+      | actor      | component  | operation | action                                    |
+      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days   |
+      | Resident 3 | invitation | update    | Used invitation code {Invitation 1.code}  |
+      | Resident 3 | housemate  | create    | Joined with an invitation code            |
 
   Scenario: Owner creates a new invitation when the previous one has expired
     Given residents "Resident 1" exist

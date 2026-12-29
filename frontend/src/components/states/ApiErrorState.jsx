@@ -5,6 +5,7 @@ import ErrorState from "./ErrorState";
  * HK-94 / HK-97: the right state for an error answer of the backend (api/client.js → ApiError).
  *   403 forbidden          → calm "no access" with the text from the backend (user-story wording)
  *   404 not found          → "not found" with the backend text; `onNotFound` offers a way out
+ *   403 not-member         → same as not found: the household is not (or no longer) the resident's
  *   401 session            → handled for the whole app (SessionExpired in App.jsx); here a short note
  *   5xx server             → "something went wrong on our side", Try again
  *   network / anything else → the page's own text (usually "check your connection"), Try again
@@ -16,6 +17,7 @@ const SERVER_TEXT = "Something went wrong on our side. Please try again in a mom
 export function errorKind(error) {
   const status = error?.status;
   if (status === 401 || error?.code === "unauthorized" || error?.code === "resident-missing") return "session";
+  if (error?.code === "not-member") return "not-found";
   if (status === 403 || error?.code === "forbidden" || error?.code?.startsWith?.("not-")) {
     return error?.code === "not-found" ? "not-found" : "forbidden";
   }

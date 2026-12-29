@@ -79,11 +79,11 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
       ]);
     });
 
-    it("is not found for someone who is not a member", async () => {
+    it("is forbidden for someone who is not a member, whether or not it exists (BR-HH-04)", async () => {
       for (const path of [`/api/households/${household.id}`, "/api/households/999999999", "/api/households/abc"]) {
         const res = await stranger.get(path);
-        expect(res).to.have.status(404);
-        expect(res.body).to.include({ ok: false, code: "not-found" });
+        expect(res).to.have.status(403);
+        expect(res.body).to.deep.equal({ ok: false, code: "not-member", error: "You are not a housemate of this household" });
       }
     });
 
@@ -124,6 +124,30 @@ describe("HK-61 / HK-64 / HK-67 households", () => {
       expect(cleared.body.household).to.include({ name: "The Burrow", nickname: "" });
     });
 
+    it("audits each change of the private nickname without its value (BR-AUD-01)", async () => {
+      const audited = [];
+      const realFetch = global.fetch;
+      global.fetch = async (input, options = {}) => {
+        if (String(input).includes("/api/audit") && options.method === "POST") {
+          audited.push(JSON.parse(options.body));
+        }
+        return realFetch(input, options);
+      };
+      try {
+        // Set, save the same value again (not a change), clear.
+        for (const nickname of ["Secret Den", " Secret Den ", ""]) {
+          const res = await housemate.patch(`/api/households/${household.id}/nickname`, { nickname });
+          expect(res).to.have.status(200);
+        }
+      } finally {
+        global.fetch = realFetch;
+      }
+      const records = audited.filter((item) => item.component === "housemate");
+      expect(records.map((item) => item.action)).to.deep.equal(Array(2).fill("Changed the household nickname"));
+      expect(records[0].details).to.include({ operation: "update", householdId: Number(household.id) });
+      expect(JSON.stringify(records)).not.to.include("Secret Den");
+    });
+
     it("limits nicknames to 20 characters", async () => {
       const res = await housemate.patch(`/api/households/${household.id}/nickname`, { nickname: "x".repeat(21) });
       expect(res).to.have.status(400);
@@ -156,12 +180,12 @@ describe("Rename household", () => {
     expect((await member.get(path)).body.household.name).to.equal("Cottage");
   });
 
-  it("rejects managers and ordinary members and hides the household from outsiders", async () => {
+  it("rejects managers and ordinary members, and outsiders without telling them more", async () => {
     const denied = await manager.patch(path, { name: "Other" });
     expect(denied).to.have.status(403);
-    expect(denied.body.code).to.equal("not-owner");
+    expect(denied.body).to.include({ code: "not-owner", error: "Only the owner can edit this household" });
     expect(await member.patch(path, { name: "Other" })).to.have.status(403);
-    expect(await outsider.patch(path, { name: "Other" })).to.have.status(404);
+    expect(await outsider.patch(path, { name: "Other" })).to.have.status(403);
     expect((await owner.get(path)).body.household.name).to.equal("Home");
   });
 

@@ -74,8 +74,8 @@ describe("Tasks (Business Rules section 2, HK-275)", () => {
       const res = await create(ginny, { title: "Mop" });
       expect(res).to.have.status(403);
       expect(res.body.error).to.equal("Only a manager can create tasks");
-      expect(await create(stranger, { title: "Mop" })).to.have.status(404);
-      expect(await stranger.get(base)).to.have.status(404);
+      expect(await create(stranger, { title: "Mop" })).to.have.status(403);
+      expect(await stranger.get(base)).to.have.status(403);
     });
   });
 
@@ -275,7 +275,7 @@ describe("Tasks (Business Rules section 2, HK-275)", () => {
       const res = await act(ginny, task, "unassign");
       expect(res).to.have.status(403);
       expect(res.body).to.include({ code: "not-manager", error: "Only a manager can remove the assignee" });
-      expect(await act(stranger, task, "unassign")).to.have.status(404);
+      expect(await act(stranger, task, "unassign")).to.have.status(403);
     });
 
     it("a DONE task must be returned before the assignee can be removed", async () => {

@@ -141,22 +141,26 @@ Then("invitation(s) {string} exist(s) in Homekeeper", async function (aliasesCsv
   await expect(this.page.locator(".hk-share__value")).toContainText(codes[codes.length - 1]);
 });
 
-Then("the previous invitation code for {string} is replaced by a new valid code", async function (householdAlias) {
+Then("{string} has a new valid invitation code and invitation {string} is still valid", async function (householdAlias, invitationAlias) {
   const householdId = await resolveHouseholdId(this, householdAlias);
-  const previousCode = this.previousInvitationCodes.get(householdAlias);
-  expect(previousCode, `No previous invitation code stored for "${householdAlias}"`).toBeTruthy();
+  const previousCode = this.getInvitation(invitationAlias).code;
 
   const [rows] = await this.db.execute(
-    "SELECT id, code, expiration_dt, used_by FROM invitation WHERE household_id = ? ORDER BY id DESC LIMIT 1",
+    "SELECT code, expiration_dt, used_by, superseded FROM invitation WHERE household_id = ? ORDER BY id DESC",
     [householdId]
   );
-  expect(rows).toHaveLength(1);
-  expect(rows[0].code).not.toBe(previousCode);
-  expect(rows[0].code).toMatch(CODE_PATTERN);
-  expect(rows[0].used_by).toBeNull();
-  expect(new Date(rows[0].expiration_dt).getTime()).toBeGreaterThan(Date.now());
+  expect(rows).toHaveLength(2);
+  const [created, previous] = rows;
+  expect(created.code).toMatch(CODE_PATTERN);
+  expect(created.code).not.toBe(previousCode);
+  expect(previous.code).toBe(previousCode);
+  for (const row of rows) {
+    expect(row.used_by).toBeNull();
+    expect(Boolean(row.superseded)).toBe(false);
+    expect(new Date(row.expiration_dt).getTime()).toBeGreaterThan(Date.now());
+  }
 
-  await expect(this.page.locator(".hk-share__value")).toContainText(rows[0].code);
+  await expect(this.page.locator(".hk-share__value")).toContainText(created.code);
 });
 
 Then("no invitation exists for {string}", async function (householdAlias) {
