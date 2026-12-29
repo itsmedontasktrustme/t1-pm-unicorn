@@ -22,6 +22,7 @@ Feature: Invitation
       | Invitation 1 | Household 1 | HK-7K2M-5P |         +7d |
       | Invitation 2 | Household 1 | HK-4F9Q-2B |         -1d |
       | Invitation 3 | Household 2 | HK-9X3L-8M |         +7d |
+      | Invitation 4 | Household 1 | HK-5N8R-3K |         +7d |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -42,6 +43,52 @@ Feature: Invitation
     And the following audit records exist in Homekeeper:
       | actor      | component  | operation | action                                   |
       | Resident 1 | invitation | create    | Created invitation code *, valid 7 days  |
+
+  Scenario: Owner creates a batch of multiple invitations at once and sees all active codes listed
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/people"
+    And "Resident 1" clicks "Invite resident"
+    And "Resident 1" sets invitation count to "3"
+    And "Resident 1" clicks "Create 3 invitations"
+    Then message "3 invitations ready" is displayed
+    And "3" active invitations exist for "Household 1" in Homekeeper
+    When "Resident 1" clicks "Done"
+    Then active invitation list displays "3" codes for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                  |
+      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days |
+      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days |
+      | Resident 1 | invitation | create    | Created invitation code *, valid 7 days |
+
+  Scenario: Two residents join independently using two different active invitations for the same household
+    Given residents "Resident 1, Resident 2, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And invitations "Invitation 1, Invitation 4" exist
+    And "Resident 2" is signed in
+    When "Resident 2" navigates to "/household/join"
+    And "Resident 2" enters the invitation code "{Invitation 1.code}"
+    And "Resident 2" clicks "Check code"
+    And "Resident 2" clicks "Join household"
+    Then "home" page is displayed
+    When "Resident 2" signs out
+    And "Resident 3" signs in with Google
+    And "Resident 3" navigates to "/household/join"
+    And "Resident 3" enters the invitation code "{Invitation 4.code}"
+    And "Resident 3" clicks "Check code"
+    And "Resident 3" clicks "Join household"
+    Then "home" page is displayed
+    And housemates "Housemate 4" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                   |
+      | Resident 2 | invitation | update    | Used invitation code {Invitation 1.code} |
+      | Resident 2 | housemate  | create    | Joined with an invitation code           |
+      | Resident 3 | invitation | update    | Used invitation code {Invitation 4.code} |
+      | Resident 3 | housemate  | create    | Joined with an invitation code           |
 
   Scenario: Creating a new invitation keeps the previous code valid
     Given residents "Resident 1, Resident 3" exist
@@ -194,3 +241,19 @@ Feature: Invitation
     Then message "Only the owner can invite residents to this household" is displayed
     And no invitation exists for "Household 1"
     And no domain audit records exist in Homekeeper
+
+  Scenario Outline: Creating an invalid number of invitations via API is rejected
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    When "Resident 1" creates "<count>" invitations for "Household 1" via API
+    Then API response status is "400"
+    And API response error message is "Choose between 1 and 10 invitations."
+    And no invitation exists for "Household 1"
+    And no domain audit records exist in Homekeeper
+
+    Examples:
+      | count | comment      |
+      | 0     | Below min 1  |
+      | 11    | Above max 10 |

@@ -171,18 +171,3 @@ Then("no domain audit records exist in Homekeeper", async function () {
   );
   expect(rows, `Expected no domain audit records (id > ${this.auditStartId}), but found: ${JSON.stringify(rows)}`).toHaveLength(0);
 });
-
-Then(
-  "no audit records exist in Homekeeper for component {string} and operation {string}",
-  async function (component, operation) {
-    const [rows] = await this.db.execute(
-      "SELECT id, user_id, component, action, details FROM audit WHERE id > ? AND component = ? ORDER BY id ASC",
-      [this.auditStartId, component]
-    );
-    const matching = rows.filter((r) => parseDetails(r.details).operation === operation);
-    expect(
-      matching,
-      `Expected no audit records for component="${component}", operation="${operation}", but found: ${JSON.stringify(matching)}`
-    ).toHaveLength(0);
-  }
-);

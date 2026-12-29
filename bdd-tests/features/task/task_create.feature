@@ -208,6 +208,55 @@ Feature: Task creation
       | actor      | component | operation | action                                          |
       | Resident 1 | task      | create    | Created task "{Task 10.name}" for 100 cookies   |
 
+  Scenario: Manager creates a task with trimmed name, custom due time, and cookie stepper buttons
+    Given the following tasks:
+      | alias   | household   | name               | description      | due date | due time | cookies | status    |
+      | Task 11 | Household 1 | Tidy the bookshelf | Dust all shelves | +1d      | 14:30    |       3 | Available |
+    And residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    And "Resident 1" navigates to "/tasks"
+    When "Resident 1" clicks "+ Create task"
+    And "Resident 1" sets task attribute "name" value to "  Tidy the bookshelf  "
+    And "Resident 1" sets task attribute "description" value to "  Dust all shelves  "
+    And "Resident 1" sets task attribute "due date" value to "+1d"
+    And "Resident 1" sets task attribute "due time" value to "14:30"
+    And "Resident 1" clicks "More cookies"
+    And "Resident 1" clicks "More cookies"
+    And "Resident 1" clicks "Create task"
+    Then message "Saved" is displayed
+    And tasks "Task 11" exist in Homekeeper
+    And task "Task 11" is displayed in the task list for "Household 1"
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action                                      |
+      | Resident 1 | task      | create    | Created task "{Task 11.name}" for 3 cookies |
+
+  Scenario: Task board displays open task grouping and interactive filter tabs with empty states
+    Given the following tasks:
+      | alias   | household   | name        | due date | due time | cookies | status    |
+      | Task 12 | Household 1 | Urgent task | -1d      | 08:00    |       2 | Available |
+      | Task 13 | Household 1 | Future task | +3d      | 20:00    |       4 | Available |
+    And residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 12, Task 13" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    Then message "Overdue and today" is displayed
+    And message "Later" is displayed
+    And task "Task 12" is displayed in the task list for "Household 1"
+    And task "Task 13" is displayed in the task list for "Household 1"
+    When "Resident 1" clicks "Mine 0"
+    Then message "You have no assigned tasks. Pick up an Available one to earn cookies." is displayed
+    When "Resident 1" clicks "Done 0"
+    Then message "No completed tasks yet." is displayed
+    When "Resident 1" clicks "Available 2"
+    Then task "Task 12" is displayed in the task list for "Household 1"
+    And no domain audit records exist in Homekeeper
+
   # --- Negative scenarios ---
 
   Scenario: Housemate without the manager role does not see the Create task button
@@ -217,7 +266,8 @@ Feature: Task creation
     And "Resident 3" is signed in
     And "Resident 3" selects "Household 1" in the household switcher
     When "Resident 3" navigates to "/tasks"
-    Then button "+ Create task" is not displayed
+    Then message "All clear – no tasks yet!" is displayed
+    And button "+ Create task" is not displayed
     And no domain audit records exist in Homekeeper
 
   Scenario: Housemate without the manager role cannot open the task creation form directly
@@ -299,4 +349,82 @@ Feature: Task creation
     And "Resident 1" sets task attribute "name" value to "{Task 1.name}"
     And "Resident 1" clicks "Cancel"
     Then tasks "Task 1" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Manager sees multi-field error summary when submitting multiple invalid task fields
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" clicks "+ Create task"
+    And "Resident 1" sets task attribute "name" value to ""
+    And "Resident 1" sets task attribute "cookies" value to "0"
+    And "Resident 1" clicks "Create task"
+    Then message "Please fix 2 fields" is displayed
+    And message "Please enter a task name (max 100 characters)" is displayed
+    And message "The number of cookies must be a whole number from 1 to 100" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Former manager sees an error when creating a task after concurrently losing the manager role
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And "Resident 2" is signed in
+    And "Resident 2" selects "Household 1" in the household switcher
+    When "Resident 2" navigates to "/tasks"
+    And "Resident 2" clicks "+ Create task"
+    And "Resident 2" sets task attribute "name" value to "{Task 1.name}"
+    And "Resident 2" concurrently loses the manager role in "Household 1"
+    And "Resident 2" clicks "Create task"
+    Then message "Only a manager can create tasks" is displayed
+    And tasks "Task 1" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Error state is shown when backend fails to load tasks and recovers on retry
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    And backend is unreachable when loading tasks
+    When "Resident 1" navigates to "/tasks"
+    Then message "We couldn’t load the tasks. Check your connection and try again." is displayed
+    And button "Try again" is displayed
+    When backend recovers
+    And "Resident 1" clicks "Try again"
+    Then task "Task 1" is displayed in the task list for "Household 1"
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Server error state is shown when backend returns HTTP 500 while loading tasks and recovers on retry
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    And backend returns server error when loading tasks
+    When "Resident 1" navigates to "/tasks"
+    Then message "Something went wrong on our side. Please try again in a moment." is displayed
+    And button "Try again" is displayed
+    When backend recovers
+    And "Resident 1" clicks "Try again"
+    Then task "Task 1" is displayed in the task list for "Household 1"
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Error banner is shown when backend fails while creating a task
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    And backend returns server error when saving a task
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" clicks "+ Create task"
+    And "Resident 1" sets task attribute "name" value to "{Task 1.name}"
+    And "Resident 1" clicks "Create task"
+    Then message "Something went wrong on our side. Please try again." is displayed
+    And tasks "Task 1" do not exist in Homekeeper
     And no domain audit records exist in Homekeeper

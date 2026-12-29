@@ -1,5 +1,11 @@
 const { Given, When, Then } = require("@cucumber/cucumber");
 const { expect } = require("@playwright/test");
+const {
+  parseAliases,
+  resolveHouseholdId,
+  resolveResidentId,
+  apiRequest
+} = require("../support/helpers");
 
 /**
  * Strips matching outer single quotes used in Gherkin tables to preserve leading/trailing spaces
@@ -46,13 +52,6 @@ Given("the following households:", async function (dataTable) {
     }
   }
 });
-
-function parseAliases(csv) {
-  return csv
-    .split(",")
-    .map((alias) => alias.trim())
-    .filter(Boolean);
-}
 
 Given("household(s) {string} exist(s)", async function (aliasesCsv) {
   for (const householdAlias of parseAliases(aliasesCsv)) {
@@ -101,10 +100,6 @@ When("{string} creates household {string}", async function (residentAlias, house
   await submitHouseholdForm(this, residentAlias, householdAlias);
 });
 
-When("{string} submits household {string}", async function (residentAlias, householdAlias) {
-  await submitHouseholdForm(this, residentAlias, householdAlias);
-});
-
 // --- Assertions ---
 
 Then("household(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) {
@@ -142,6 +137,13 @@ Then("household(s) {string} exist(s) in Homekeeper", async function (aliasesCsv)
 Then("household(s) {string} do(es) not exist in Homekeeper", async function (aliasesCsv) {
   for (const householdAlias of parseAliases(aliasesCsv)) {
     const household = this.getHousehold(householdAlias);
+    const storedId = this.householdIds.get(householdAlias);
+
+    if (storedId) {
+      const [rows] = await this.db.execute("SELECT id FROM household WHERE id = ?", [storedId]);
+      expect(rows).toHaveLength(0);
+      continue;
+    }
 
     if (household.name) {
       const [rows] = await this.db.execute(
@@ -227,105 +229,92 @@ When("{string} sets household attribute {string} value to {string}", async funct
   }
 });
 
-async function resolveHouseholdIdForStep(world, householdAlias) {
-  const cachedId = world.householdIds.get(householdAlias);
-  if (cachedId) return cachedId;
-  const household = world.getHousehold(householdAlias);
-  const [rows] = await world.db.execute(
-    "SELECT id FROM household WHERE name = ? ORDER BY id DESC LIMIT 1",
-    [household.name]
-  );
-  expect(rows, `Household "${householdAlias}" must exist`).toHaveLength(1);
-  world.householdIds.set(householdAlias, rows[0].id);
-  return rows[0].id;
-}
-
-async function resolveResidentIdForStep(world, residentAlias) {
-  const cachedId = world.residentIds.get(residentAlias);
-  if (cachedId) return cachedId;
-  const account = world.getAccount(residentAlias);
-  const [rows] = await world.db.execute(
-    "SELECT id FROM resident WHERE auth_user_id = ?",
-    [account.sub]
-  );
-  expect(rows, `Resident "${residentAlias}" must exist`).toHaveLength(1);
-  world.residentIds.set(residentAlias, rows[0].id);
-  return rows[0].id;
-}
+// --- API Actions & Assertions ---
 
 When("{string} requests household {string} via API", async function (residentAlias, householdAlias) {
   this.getAccount(residentAlias);
-  const householdId = await resolveHouseholdIdForStep(this, householdAlias);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  await apiRequest(this, { method: "GET", path: `/api/households/${encodeURIComponent(householdId)}` });
+});
 
-  this.lastApiResponse = await this.page.evaluate(async (id) => {
-    const raw = window.sessionStorage.getItem("homekeeper.e2e.auth");
-    const token = raw ? JSON.parse(raw)?.token : null;
-    const response = await fetch(`/api/households/${encodeURIComponent(id)}`, {
-      method: "GET",
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    });
-    let body = null;
-    try {
-      body = await response.json();
-    } catch {
-      body = null;
-    }
-    return { status: response.status, body };
-  }, householdId);
+When("{string} requests non-existent household via API", async function (residentAlias) {
+  this.getAccount(residentAlias);
+  await apiRequest(this, { method: "GET", path: "/api/households/999999999" });
 });
 
 When("unauthenticated user requests household {string} via API", async function (householdAlias) {
-  const householdId = await resolveHouseholdIdForStep(this, householdAlias);
-
-  this.lastApiResponse = await this.page.evaluate(async (id) => {
-    const response = await fetch(`/api/households/${encodeURIComponent(id)}`, {
-      method: "GET"
-    });
-    let body = null;
-    try {
-      body = await response.json();
-    } catch {
-      body = null;
-    }
-    return { status: response.status, body };
-  }, householdId);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  await apiRequest(this, { method: "GET", path: `/api/households/${encodeURIComponent(householdId)}`, auth: false });
 });
 
 When("{string} creates task {string} in {string} via API", async function (residentAlias, taskAlias, householdAlias) {
   this.getAccount(residentAlias);
   const task = this.getTask(taskAlias);
-  const householdId = await resolveHouseholdIdForStep(this, householdAlias);
-
-  this.lastApiResponse = await this.page.evaluate(
-    async ({ id, payload }) => {
-      const raw = window.sessionStorage.getItem("homekeeper.e2e.auth");
-      const token = raw ? JSON.parse(raw)?.token : null;
-      const response = await fetch(`/api/households/${encodeURIComponent(id)}/tasks`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify(payload)
-      });
-      let body = null;
-      try {
-        body = await response.json();
-      } catch {
-        body = null;
-      }
-      return { status: response.status, body };
-    },
-    {
-      id: householdId,
-      payload: {
-        title: task.name,
-        name: task.name,
-        description: task.description || undefined,
-        cookies: task.cookies
-      }
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  await apiRequest(this, {
+    method: "POST",
+    path: `/api/households/${encodeURIComponent(householdId)}/tasks`,
+    body: {
+      title: task.name,
+      description: task.description || undefined,
+      cookies: task.cookies
     }
-  );
+  });
+});
+
+When("{string} renames household {string} to {string} via API", async function (residentAlias, householdAlias, rawName) {
+  this.getAccount(residentAlias);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  const name = this.resolvePlaceholders(rawName);
+  await apiRequest(this, {
+    method: "PATCH",
+    path: `/api/households/${encodeURIComponent(householdId)}`,
+    body: { name }
+  });
+});
+
+When("{string} deletes household {string} via API", async function (residentAlias, householdAlias) {
+  this.getAccount(residentAlias);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  const household = this.getHousehold(householdAlias);
+  await apiRequest(this, {
+    method: "DELETE",
+    path: `/api/households/${encodeURIComponent(householdId)}`,
+    body: { name: household.name }
+  });
+});
+
+When("{string} leaves household {string} via API", async function (residentAlias, householdAlias) {
+  this.getAccount(residentAlias);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  await apiRequest(this, {
+    method: "POST",
+    path: `/api/households/${encodeURIComponent(householdId)}/leave`
+  });
+});
+
+When("{string} removes resident {string} from {string} via API", async function (actorAlias, targetAlias, householdAlias) {
+  this.getAccount(actorAlias);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  const targetResidentId = await resolveResidentId(this, targetAlias);
+  await apiRequest(this, {
+    method: "DELETE",
+    path: `/api/households/${encodeURIComponent(householdId)}/members/${encodeURIComponent(targetResidentId)}`
+  });
+});
+
+When("{string} requests audit history of {string} via API", async function (actorAlias, targetAlias) {
+  this.getAccount(actorAlias);
+  const target = this.getAccount(targetAlias);
+  await apiRequest(this, {
+    method: "GET",
+    path: `/api/history/action/${encodeURIComponent(target.sub)}`
+  });
+});
+
+When("{string} deletes account via API", async function (residentAlias) {
+  this.getAccount(residentAlias);
+  await apiRequest(this, { method: "DELETE", path: "/api/me" });
 });
 
 Then("API response status is {string}", function (expectedStatus) {
@@ -341,9 +330,9 @@ Then("API response error message is {string}", function (rawExpected) {
 });
 
 When("{string} concurrently loses the owner role in {string} to {string}", async function (oldOwnerAlias, householdAlias, newOwnerAlias) {
-  const householdId = await resolveHouseholdIdForStep(this, householdAlias);
-  const oldOwnerId = await resolveResidentIdForStep(this, oldOwnerAlias);
-  const newOwnerId = await resolveResidentIdForStep(this, newOwnerAlias);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  const oldOwnerId = await resolveResidentId(this, oldOwnerAlias);
+  const newOwnerId = await resolveResidentId(this, newOwnerAlias);
 
   const [oldHmRows] = await this.db.execute(
     "SELECT id FROM housemate WHERE household_id = ? AND resident_id = ?",

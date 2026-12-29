@@ -19,22 +19,32 @@ async function getDialogScope(page) {
   return null;
 }
 
-async function getButtonScope(page) {
+async function matchScopedContainer(container, resolved) {
+  if ((await container.count()) === 0 || !(await container.isVisible())) {
+    return null;
+  }
+  if (!resolved) {
+    return container;
+  }
+  const inside = container
+    .getByRole("button", { name: resolved })
+    .or(container.getByRole("link", { name: resolved }));
+  if ((await inside.count()) > 0) {
+    return container;
+  }
+  return null;
+}
+
+async function getButtonScope(page, resolved = null) {
   const dialog = await getDialogScope(page);
   if (dialog) {
     return dialog;
   }
-  const nicknameForm = page.locator(".brand-household__form");
-  if ((await nicknameForm.count()) > 0 && (await nicknameForm.isVisible())) {
-    return nicknameForm;
-  }
-  const residentNicknameForm = page.locator(".hk-nickname--editing");
-  if ((await residentNicknameForm.count()) > 0 && (await residentNicknameForm.isVisible())) {
-    return residentNicknameForm;
-  }
-  const taskDetail = page.locator(".hk-tasks__detail");
-  if ((await taskDetail.count()) > 0 && (await taskDetail.isVisible())) {
-    return taskDetail;
+  for (const selector of [".brand-household__form", ".hk-nickname--editing", ".hk-tasks__detail"]) {
+    const matched = await matchScopedContainer(page.locator(selector), resolved);
+    if (matched) {
+      return matched;
+    }
   }
   return page;
 }
@@ -58,7 +68,7 @@ async function findButtonOrLink(scope, resolved, { wait = false } = {}) {
 When("{string} clicks {string}", async function (alias, label) {
   this.getAccount(alias);
   const resolved = this.resolvePlaceholders(label);
-  const scope = await getButtonScope(this.page);
+  const scope = await getButtonScope(this.page, resolved);
   const target = await findButtonOrLink(scope, resolved, { wait: true });
   await target.click();
 });
@@ -103,8 +113,12 @@ Then("{string} page is displayed", async function (pageName) {
     case "home":
       await expect(this.page).toHaveURL(/\/home(\?.*)?$/);
       break;
+    case "tasks":
+      await expect(this.page).toHaveURL(/\/tasks(\?.*)?$/);
+      await expect(this.page.locator(".hk-tasks__head h2")).toHaveText("Tasks");
+      break;
     default:
-      throw new Error(`Unknown page "${pageName}". Supported pages: sign-in, welcome, profile, home.`);
+      throw new Error(`Unknown page "${pageName}". Supported pages: sign-in, welcome, profile, home, tasks.`);
   }
 });
 
@@ -126,7 +140,7 @@ Then("message {string} is not displayed", async function (message) {
 
 Then("button {string} is displayed", async function (label) {
   const resolved = this.resolvePlaceholders(label);
-  const scope = await getButtonScope(this.page);
+  const scope = await getButtonScope(this.page, resolved);
   const target = await findButtonOrLink(scope, resolved, { wait: true });
   await expect(target).toBeVisible();
 });
@@ -140,7 +154,7 @@ Then("button {string} is not displayed", async function (label) {
 
 Then("button {string} is disabled", async function (label) {
   const resolved = this.resolvePlaceholders(label);
-  const scope = await getButtonScope(this.page);
+  const scope = await getButtonScope(this.page, resolved);
   const exact = scope.getByRole("button", { name: resolved, exact: true });
   const fuzzy = scope.getByRole("button", { name: resolved });
   await fuzzy.first().waitFor({ state: "attached" });

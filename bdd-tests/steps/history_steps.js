@@ -1,14 +1,8 @@
 const { Then } = require("@cucumber/cucumber");
 const { expect } = require("@playwright/test");
+const { parseAliases } = require("../support/helpers");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function parseAliases(csv) {
-  return csv
-    .split(",")
-    .map((alias) => alias.trim())
-    .filter(Boolean);
-}
 
 function resolveGroupLabel(rawGroup) {
   const trimmed = rawGroup.trim();

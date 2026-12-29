@@ -1,31 +1,16 @@
 const { Given, When, Then } = require("@cucumber/cucumber");
 const { expect } = require("@playwright/test");
+const {
+  parseAliases,
+  escapeRegex,
+  resolveHouseholdId,
+  resolveResidentId,
+  apiRequest
+} = require("../support/helpers");
 
 async function resolveHouseholdAndResident(world, hm) {
-  let residentId = world.residentIds.get(hm.residentAlias);
-  if (!residentId) {
-    const account = world.getAccount(hm.residentAlias);
-    const [residentRows] = await world.db.execute(
-      "SELECT id FROM resident WHERE auth_user_id = ?",
-      [account.sub]
-    );
-    expect(residentRows, `Resident "${hm.residentAlias}" must exist`).toHaveLength(1);
-    residentId = residentRows[0].id;
-    world.residentIds.set(hm.residentAlias, residentId);
-  }
-
-  let householdId = world.householdIds.get(hm.householdAlias);
-  if (!householdId) {
-    const household = world.getHousehold(hm.householdAlias);
-    const [hhRows] = await world.db.execute(
-      "SELECT id FROM household WHERE name = ? ORDER BY id DESC LIMIT 1",
-      [household.name]
-    );
-    expect(hhRows, `Household "${hm.householdAlias}" must exist`).toHaveLength(1);
-    householdId = hhRows[0].id;
-    world.householdIds.set(hm.householdAlias, householdId);
-  }
-
+  const residentId = await resolveResidentId(world, hm.residentAlias);
+  const householdId = await resolveHouseholdId(world, hm.householdAlias);
   return { householdId, residentId };
 }
 
@@ -47,13 +32,6 @@ Given("the following housemates:", function (dataTable) {
   }
 });
 
-function parseAliases(csv) {
-  return csv
-    .split(",")
-    .map((alias) => alias.trim())
-    .filter(Boolean);
-}
-
 Given("housemate(s) {string} exist(s)", async function (aliasesCsv) {
   for (const hmAlias of parseAliases(aliasesCsv)) {
     const hm = this.getHousemate(hmAlias);
@@ -69,20 +47,7 @@ Given("housemate(s) {string} exist(s)", async function (aliasesCsv) {
       this.householdIds.set(hm.householdAlias, householdId);
     }
 
-    let residentId = this.residentIds.get(hm.residentAlias);
-    if (!residentId) {
-      const account = this.getAccount(hm.residentAlias);
-      const [residentRows] = await this.db.execute(
-        "SELECT id FROM resident WHERE auth_user_id = ?",
-        [account.sub]
-      );
-      expect(
-        residentRows,
-        `Resident "${hm.residentAlias}" must exist before adding housemate "${hmAlias}"`
-      ).toHaveLength(1);
-      residentId = residentRows[0].id;
-      this.residentIds.set(hm.residentAlias, residentId);
-    }
+    const residentId = await resolveResidentId(this, hm.residentAlias);
 
     const [hmResult] = await this.db.execute(
       "INSERT INTO housemate (household_id, resident_id, nickname) VALUES (?, ?, ?)",
@@ -98,10 +63,6 @@ Given("housemate(s) {string} exist(s)", async function (aliasesCsv) {
     }
   }
 });
-
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 When("{string} sets housemate attribute {string} value to {string}", async function (residentAlias, attribute, rawValue) {
   this.getAccount(residentAlias);
@@ -225,73 +186,27 @@ Then("housemate(s) {string} do(es) not exist in Homekeeper", async function (ali
   }
 });
 
-async function resolveResidentIdOnly(world, residentAlias) {
-  const cached = world.residentIds.get(residentAlias);
-  if (cached) return cached;
-  const account = world.getAccount(residentAlias);
-  const [rows] = await world.db.execute(
-    "SELECT id FROM resident WHERE auth_user_id = ?",
-    [account.sub]
-  );
-  expect(rows, `Resident "${residentAlias}" must exist`).toHaveLength(1);
-  world.residentIds.set(residentAlias, rows[0].id);
-  return rows[0].id;
-}
-
-async function resolveHouseholdIdOnly(world, householdAlias) {
-  const cached = world.householdIds.get(householdAlias);
-  if (cached) return cached;
-  const household = world.getHousehold(householdAlias);
-  const [rows] = await world.db.execute(
-    "SELECT id FROM household WHERE name = ? ORDER BY id DESC LIMIT 1",
-    [household.name]
-  );
-  expect(rows, `Household "${householdAlias}" must exist`).toHaveLength(1);
-  world.householdIds.set(householdAlias, rows[0].id);
-  return rows[0].id;
-}
-
 When("{string} navigates to profile of resident {string}", async function (actorAlias, targetAlias) {
   this.getAccount(actorAlias);
-  const targetResidentId = await resolveResidentIdOnly(this, targetAlias);
+  const targetResidentId = await resolveResidentId(this, targetAlias);
   await this.page.goto(`${this.baseUrl}/people/${targetResidentId}`);
 });
 
 When("{string} sends role change {string} for resident {string} in {string} via API", async function (actorAlias, action, targetAlias, householdAlias) {
   this.getAccount(actorAlias);
-  const householdId = await resolveHouseholdIdOnly(this, householdAlias);
-  const targetResidentId = await resolveResidentIdOnly(this, targetAlias);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  const targetResidentId = await resolveResidentId(this, targetAlias);
 
-  this.lastApiResponse = await this.page.evaluate(
-    async ({ hhId, memberId, roleAction }) => {
-      const raw = window.sessionStorage.getItem("homekeeper.e2e.auth");
-      const token = raw ? JSON.parse(raw)?.token : null;
-      const response = await fetch(
-        `/api/households/${encodeURIComponent(hhId)}/members/${encodeURIComponent(memberId)}/role`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify({ action: roleAction })
-        }
-      );
-      let body = null;
-      try {
-        body = await response.json();
-      } catch {
-        body = null;
-      }
-      return { status: response.status, body };
-    },
-    { hhId: householdId, memberId: targetResidentId, roleAction: action.trim() }
-  );
+  await apiRequest(this, {
+    method: "POST",
+    path: `/api/households/${encodeURIComponent(householdId)}/members/${encodeURIComponent(targetResidentId)}/role`,
+    body: { action: action.trim() }
+  });
 });
 
 When("{string} concurrently loses the manager role in {string}", async function (residentAlias, householdAlias) {
-  const householdId = await resolveHouseholdIdOnly(this, householdAlias);
-  const residentId = await resolveResidentIdOnly(this, residentAlias);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  const residentId = await resolveResidentId(this, residentAlias);
 
   const [hmRows] = await this.db.execute(
     "SELECT id FROM housemate WHERE household_id = ? AND resident_id = ?",

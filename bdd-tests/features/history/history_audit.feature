@@ -13,8 +13,8 @@ Feature: Audit history
       | Housemate 1 | Household 1 | Resident 1 | owner, manager |
       | Housemate 3 | Household 1 | Resident 2 | manager        |
     And the following tasks:
-      | alias  | household   | name             | description          | assignee   | cookies | status    |
-      | Task 1 | Household 1 | Water the plants | Water all the plants |            |       5 | Available |
+      | alias  | household   | name                  | description              | assignee | cookies | status    |
+      | Task 1 | Household 1 | Polish the brass lamp | Polish lamp in the study |          |       5 | Available |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -75,6 +75,8 @@ Feature: Audit history
     And button "Previous" is displayed
     When "Resident 1" clicks "Previous"
     Then message "Page 1 of" is displayed
+    When "Resident 1" clicks "2"
+    Then message "Page 2 of" is displayed
 
   Scenario: Audit history displays empty state when user has no audit entries
     Given residents "Resident 1" exist

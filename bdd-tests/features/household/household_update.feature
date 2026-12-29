@@ -15,6 +15,7 @@ Feature: Household editing
     And the following housemates:
       | alias        | household   | resident   | nickname | roles          |
       | Housemate 1  | Household 1 | Resident 1 |          | owner, manager |
+      | Housemate 1a | Household 1 | Resident 1 | My Home  | owner, manager |
       | Housemate 2  | Household 2 | Resident 1 |          | owner, manager |
       | Housemate 3  | Household 1 | Resident 2 | My Flat  | manager        |
       | Housemate 3a | Household 1 | Resident 2 |          | manager        |
@@ -83,6 +84,22 @@ Feature: Household editing
     And "Resident 3" navigates to "/home"
     Then household display name "{Household 1a.name}" in the menu
     And household display name "{Household 1a.name}" on the "home" page
+
+  Scenario: Owner with a private household nickname sees the shared name on settings and can rename it
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1a" exist
+    And "Resident 1" is signed in
+    When "Resident 1" navigates to "/settings"
+    Then household display name "My Home" on the "settings" page
+    And message "Shared name: {Household 1.name}" is displayed
+    When "Resident 1" clicks "Rename household"
+    And "Resident 1" sets household attribute "name" value to "{Household 1a.name}"
+    And "Resident 1" clicks "Save"
+    Then message "Household renamed to {Household 1a.name}" is displayed
+    And message "Shared name: {Household 1a.name}" is displayed
+    And household display name "My Home" on the "settings" page
+    And households "Household 1a" exist in Homekeeper
 
   Scenario: Owner cancels editing the household
     Given residents "Resident 1" exist
@@ -191,5 +208,19 @@ Feature: Household editing
     And "Resident 1" concurrently loses the owner role in "Household 1" to "Resident 2"
     And "Resident 1" clicks "Save"
     Then message "Only the owner can edit this household" is displayed
+    And households "Household 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Error banner is shown when backend fails to rename a household
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    And backend returns server error when renaming a household
+    When "Resident 1" navigates to "/settings"
+    And "Resident 1" clicks "Rename household"
+    And "Resident 1" sets household attribute "name" value to "{Household 1a.name}"
+    And "Resident 1" clicks "Save"
+    Then message "Something went wrong on our side. Please try again." is displayed
     And households "Household 1" exist in Homekeeper
     And no domain audit records exist in Homekeeper

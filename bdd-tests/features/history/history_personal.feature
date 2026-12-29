@@ -185,7 +185,25 @@ Feature: Personal history across households
 
   # --- Negative scenarios ---
 
-  Scenario: Error state is shown when backend fails to load personal history and recovers on retry
+  Scenario: Error state is shown when backend is unreachable while loading personal history and recovers on retry
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1" exist
+    And "Resident 1" is signed in
+    And backend is unreachable when loading personal history
+    When "Resident 1" navigates to "/history?view=mine"
+    Then message "We couldn’t load your history. Check your connection and try again." is displayed
+    And button "Try again" is displayed
+    When backend recovers
+    And "Resident 1" clicks "Try again"
+    Then personal history displays total "5" cookies
+    And personal history lists completed tasks:
+      | task   | household   | cookies |
+      | Task 1 | Household 1 | 5       |
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Server error state is shown when backend returns HTTP 500 while loading personal history and recovers on retry
     Given residents "Resident 1" exist
     And households "Household 1" exist
     And housemates "Housemate 1" exist
@@ -193,7 +211,7 @@ Feature: Personal history across households
     And "Resident 1" is signed in
     And backend returns server error when loading personal history
     When "Resident 1" navigates to "/history?view=mine"
-    Then message "We couldn’t load your history. Check your connection and try again." is displayed
+    Then message "Something went wrong on our side. Please try again in a moment." is displayed
     And button "Try again" is displayed
     When backend recovers
     And "Resident 1" clicks "Try again"

@@ -1,5 +1,12 @@
 const { Given, When, Then } = require("@cucumber/cucumber");
 const { expect } = require("@playwright/test");
+const {
+  parseAliases,
+  escapeRegex,
+  formatLocalYmd,
+  resolveHouseholdId,
+  resolveResidentId
+} = require("../support/helpers");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -14,11 +21,19 @@ function parseDueDateInput(raw) {
     return null;
   }
   const relMatch = /^([+-]?\d+)d?$/i.exec(value);
-  const date = relMatch ? new Date(Date.now() + Number(relMatch[1]) * DAY_MS) : new Date(value);
+  if (relMatch) {
+    const date = new Date(Date.now() + Number(relMatch[1]) * DAY_MS);
+    return formatLocalYmd(date);
+  }
+  const ymdMatch = /^\d{4}-\d{2}-\d{2}$/.exec(value);
+  if (ymdMatch) {
+    return value;
+  }
+  const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     throw new Error(`Invalid due date "${raw}". Use relative days (e.g. +1d) or YYYY-MM-DD.`);
   }
-  return date.toISOString().slice(0, 10);
+  return formatLocalYmd(date);
 }
 
 function buildDueDate(dueRaw, dueTimeRaw, referenceNow = new Date()) {
@@ -79,32 +94,55 @@ function expectedDetailDueText(due) {
   return at;
 }
 
-async function resolveResidentId(world, residentAlias) {
-  if (!residentAlias) {
-    return null;
-  }
-  const account = world.getAccount(residentAlias);
-  const [rows] = await world.db.execute(
-    "SELECT id FROM resident WHERE auth_user_id = ?",
-    [account.sub]
-  );
-  expect(rows, `Resident "${residentAlias}" must exist`).toHaveLength(1);
-  return rows[0].id;
+function exactTextRegex(text) {
+  return new RegExp(`^${escapeRegex(text)}$`);
 }
 
-async function resolveHouseholdId(world, householdAlias) {
-  const cachedId = world.householdIds.get(householdAlias);
-  if (cachedId) {
-    return cachedId;
-  }
-  const household = world.getHousehold(householdAlias);
-  const [rows] = await world.db.execute(
-    "SELECT id FROM household WHERE name = ? ORDER BY id DESC LIMIT 1",
-    [household.name]
+function taskCardLocator(page, taskName) {
+  return page.locator("article.hk-task", {
+    has: page.locator(".hk-task__title", { hasText: exactTextRegex(taskName) })
+  });
+}
+
+function personLabelLocator(scope, displayName) {
+  const root = typeof scope.page === "function" ? scope.page() : scope;
+  const namePattern = new RegExp(
+    `^\\s*${escapeRegex(displayName)}(?:\\s*(?:you|assigned now))*\\s*$`
   );
-  expect(rows, `Household "${householdAlias}" must exist`).toHaveLength(1);
-  world.householdIds.set(householdAlias, rows[0].id);
-  return rows[0].id;
+  return scope.locator("label.hk-person", {
+    has: root.locator("span:not(.hk-avatar):not(.hk-nobody)", { hasText: namePattern })
+  });
+}
+
+async function resolveDefaultManagerId(world, householdId, explicitManagerAlias) {
+  if (explicitManagerAlias) {
+    return resolveResidentId(world, explicitManagerAlias);
+  }
+  const [ownerRows] = await world.db.execute(
+    `SELECT hm.resident_id
+       FROM housemate hm
+       JOIN housemate_role hr ON hr.housemate_id = hm.id
+      WHERE hm.household_id = ? AND hr.role = 'owner'
+      LIMIT 1`,
+    [householdId]
+  );
+  return ownerRows[0]?.resident_id ?? null;
+}
+
+async function resolveTaskId(world, taskAlias) {
+  const task = world.getTask(taskAlias);
+  let taskId = world.taskIds.get(taskAlias);
+  if (!taskId) {
+    const householdId = await resolveHouseholdId(world, task.householdAlias);
+    const [rows] = await world.db.execute(
+      "SELECT id FROM task WHERE household_id = ? AND name = ? ORDER BY id DESC LIMIT 1",
+      [householdId, task.name]
+    );
+    expect(rows, `Task "${taskAlias}" must exist`).toHaveLength(1);
+    taskId = rows[0].id;
+    world.taskIds.set(taskAlias, taskId);
+  }
+  return taskId;
 }
 
 Given("the following tasks:", function (dataTable) {
@@ -138,18 +176,11 @@ Given("the following tasks:", function (dataTable) {
   }
 });
 
-function parseAliases(csv) {
-  return csv
-    .split(",")
-    .map((alias) => alias.trim())
-    .filter(Boolean);
-}
-
 Given("(a )task(s) {string} exist(s)", async function (aliasesCsv) {
   for (const taskAlias of parseAliases(aliasesCsv)) {
     const task = this.getTask(taskAlias);
     const householdId = await resolveHouseholdId(this, task.householdAlias);
-    const managerId = await resolveResidentId(this, task.managerAlias);
+    const managerId = await resolveDefaultManagerId(this, householdId, task.managerAlias);
     const assigneeId = await resolveResidentId(this, task.assigneeAlias);
     const dueDate = task.resolvedDue || buildDueDate(task.dueRaw, task.dueTimeRaw);
     const isDone = task.status === "done";
@@ -211,6 +242,9 @@ When("{string} creates task {string}", async function (residentAlias, taskAlias)
   const dueDate = parseDueDateInput(task.dueRaw);
   if (dueDate) {
     await this.page.getByLabel("Due date").fill(dueDate);
+    if (task.dueTimeRaw) {
+      await this.page.getByLabel("Due time").fill(task.dueTimeRaw);
+    }
   }
 
   if (task.cookies !== 1) {
@@ -220,7 +254,7 @@ When("{string} creates task {string}", async function (residentAlias, taskAlias)
   if (task.assigneeAlias) {
     const assignee = this.getAccount(task.assigneeAlias);
     const assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
-    await this.page.locator("label.hk-person", { hasText: assigneeDisplay }).click();
+    await personLabelLocator(this.page, assigneeDisplay).first().click();
   }
 
   const createResponsePromise = this.page.waitForResponse(
@@ -243,58 +277,97 @@ Then("task(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) {
     const task = this.getTask(taskAlias);
     const expectedAssigneeId = await resolveResidentId(this, task.assigneeAlias);
     const expectedManagerId = task.managerAlias ? await resolveResidentId(this, task.managerAlias) : null;
-
-    let rows;
+    const householdId = task.householdAlias ? await resolveHouseholdId(this, task.householdAlias) : null;
     const taskId = this.taskIds.get(taskAlias);
-    if (taskId) {
-      [rows] = await this.db.execute(
-        `SELECT t.id, t.name, t.description, t.due_dt, t.cookies,
-                COALESCE(tc.credited_cookies, 0) AS credited_cookies,
-                t.status, t.manager_id, t.assignee_id
-           FROM task t
-           LEFT JOIN task_completion tc ON tc.id = t.completion_id
-          WHERE t.id = ?`,
-        [taskId]
-      );
-    } else {
-      [rows] = await this.db.execute(
-        `SELECT t.id, t.name, t.description, t.due_dt, t.cookies,
-                COALESCE(tc.credited_cookies, 0) AS credited_cookies,
-                t.status, t.manager_id, t.assignee_id
-           FROM task t
-           LEFT JOIN task_completion tc ON tc.id = t.completion_id
-          WHERE t.name = ?
-          ORDER BY t.id DESC
-          LIMIT 1`,
-        [task.name]
-      );
-    }
 
-    expect(rows).toHaveLength(1);
-    expect(rows[0].name).toBe(task.name);
-    expect(rows[0].description || "").toBe(task.description);
-    expect(rows[0].cookies).toBe(task.cookies);
-    if (task.creditedCookies !== null) {
-      expect(rows[0].credited_cookies).toBe(task.creditedCookies);
+    let row = null;
+    await expect
+      .poll(async () => {
+        let rows;
+        if (taskId) {
+          [rows] = await this.db.execute(
+            `SELECT t.id, t.name, t.description, t.due_dt, t.cookies, t.completion_id,
+                    tc.credited_cookies AS credited_cookies,
+                    t.status, t.manager_id, t.assignee_id
+               FROM task t
+               LEFT JOIN task_completion tc ON tc.id = t.completion_id
+              WHERE t.id = ?`,
+            [taskId]
+          );
+        } else if (householdId) {
+          [rows] = await this.db.execute(
+            `SELECT t.id, t.name, t.description, t.due_dt, t.cookies, t.completion_id,
+                    tc.credited_cookies AS credited_cookies,
+                    t.status, t.manager_id, t.assignee_id
+               FROM task t
+               LEFT JOIN task_completion tc ON tc.id = t.completion_id
+              WHERE t.household_id = ? AND t.name = ?
+              ORDER BY t.id DESC
+              LIMIT 1`,
+            [householdId, task.name]
+          );
+        } else {
+          [rows] = await this.db.execute(
+            `SELECT t.id, t.name, t.description, t.due_dt, t.cookies, t.completion_id,
+                    tc.credited_cookies AS credited_cookies,
+                    t.status, t.manager_id, t.assignee_id
+               FROM task t
+               LEFT JOIN task_completion tc ON tc.id = t.completion_id
+              WHERE t.name = ?
+              ORDER BY t.id DESC
+              LIMIT 1`,
+            [task.name]
+          );
+        }
+        if (rows.length !== 1) return false;
+        row = rows[0];
+        if (row.name !== task.name || row.status !== task.status || row.assignee_id !== expectedAssigneeId) {
+          return false;
+        }
+        if (row.cookies !== task.cookies || (row.description || "") !== task.description) {
+          return false;
+        }
+        if (task.status === "done" && row.completion_id === null) {
+          return false;
+        }
+        if (task.creditedCookies !== null) {
+          const actualCredited = row.completion_id !== null ? row.credited_cookies : 0;
+          if (actualCredited !== task.creditedCookies) {
+            return false;
+          }
+        }
+        return true;
+      })
+      .toBe(true);
+
+    expect(row.name).toBe(task.name);
+    expect(row.description || "").toBe(task.description);
+    expect(row.cookies).toBe(task.cookies);
+    if (task.status === "done") {
+      expect(row.completion_id).not.toBeNull();
     }
-    expect(rows[0].status).toBe(task.status);
-    expect(rows[0].assignee_id).toBe(expectedAssigneeId);
+    if (task.creditedCookies !== null) {
+      const actualCredited = row.completion_id !== null ? row.credited_cookies : 0;
+      expect(actualCredited).toBe(task.creditedCookies);
+    }
+    expect(row.status).toBe(task.status);
+    expect(row.assignee_id).toBe(expectedAssigneeId);
 
     if (expectedManagerId !== null) {
-      expect(rows[0].manager_id).toBe(expectedManagerId);
+      expect(row.manager_id).toBe(expectedManagerId);
     }
 
     const expectedDue = task.resolvedDue || buildDueDate(task.dueRaw, task.dueTimeRaw);
     if (expectedDue) {
-      expect(rows[0].due_dt).not.toBeNull();
-      const actualDue = new Date(rows[0].due_dt);
+      expect(row.due_dt).not.toBeNull();
+      const actualDue = new Date(row.due_dt);
       expect(actualDue.getFullYear()).toBe(expectedDue.getFullYear());
       expect(actualDue.getMonth()).toBe(expectedDue.getMonth());
       expect(actualDue.getDate()).toBe(expectedDue.getDate());
       expect(actualDue.getHours()).toBe(expectedDue.getHours());
       expect(actualDue.getMinutes()).toBe(expectedDue.getMinutes());
     } else {
-      expect(rows[0].due_dt).toBeNull();
+      expect(row.due_dt).toBeNull();
     }
   }
 });
@@ -311,9 +384,7 @@ Then("task {string} is displayed in the task list for {string}", async function 
     await expect(this.page.locator(".brand-subtitle")).toHaveText(household.name);
   }
 
-  const card = this.page.locator("article.hk-task", {
-    has: this.page.locator(".hk-task__title", { hasText: task.name })
-  });
+  const card = taskCardLocator(this.page, task.name);
   await expect(card).toBeVisible();
 
   // Status
@@ -368,18 +439,16 @@ Then("task {string} is not displayed in the task list for {string}", async funct
     await expect(this.page.locator(".brand-subtitle")).toHaveText(household.name);
   }
 
-  const card = this.page.locator("article.hk-task", {
-    has: this.page.locator(".hk-task__title", { hasText: task.name })
-  });
+  await expect(this.page.locator(".hk-tasks__head")).toBeVisible();
+
+  const card = taskCardLocator(this.page, task.name);
   await expect(card).toHaveCount(0);
 });
 
 When("{string} clicks {string} for task {string}", async function (residentAlias, label, taskAlias) {
   this.getAccount(residentAlias);
   const task = this.getTask(taskAlias);
-  const card = this.page.locator("article.hk-task", {
-    has: this.page.locator(".hk-task__title", { hasText: task.name })
-  });
+  const card = taskCardLocator(this.page, task.name);
   await card
     .getByRole("button", { name: label })
     .or(card.getByRole("link", { name: label }))
@@ -389,7 +458,9 @@ When("{string} clicks {string} for task {string}", async function (residentAlias
 When("{string} opens task {string}", async function (residentAlias, taskAlias) {
   this.getAccount(residentAlias);
   const task = this.getTask(taskAlias);
-  const titleLink = this.page.locator("article.hk-task .hk-task__title", { hasText: task.name });
+  const titleLink = this.page.locator("article.hk-task .hk-task__title", {
+    hasText: exactTextRegex(task.name)
+  });
   await titleLink.click();
 });
 
@@ -399,20 +470,10 @@ When("task {string} is concurrently assigned to {string}", async function (taskA
 
   // Wait for the task to finish rendering on the page before mutating DB concurrently
   await expect(
-    this.page.locator("article.hk-task .hk-task__title", { hasText: task.name }).first()
+    this.page.locator("article.hk-task .hk-task__title", { hasText: exactTextRegex(task.name) }).first()
   ).toBeVisible();
 
-  let taskId = this.taskIds.get(taskAlias);
-  if (!taskId) {
-    const householdId = await resolveHouseholdId(this, task.householdAlias);
-    const [rows] = await this.db.execute(
-      "SELECT id FROM task WHERE household_id = ? AND name = ? ORDER BY id DESC LIMIT 1",
-      [householdId, task.name]
-    );
-    expect(rows, `Task "${taskAlias}" must exist`).toHaveLength(1);
-    taskId = rows[0].id;
-  }
-
+  const taskId = await resolveTaskId(this, taskAlias);
   await this.db.execute("UPDATE task SET assignee_id = ? WHERE id = ?", [assigneeId, taskId]);
 });
 
@@ -422,7 +483,7 @@ When("{string} selects {string} as assignee", async function (actorAlias, assign
   const assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
   const dialog = this.page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await dialog.locator("label.hk-person", { hasText: assigneeDisplay }).click();
+  await personLabelLocator(dialog, assigneeDisplay).first().click();
 });
 
 When("{string} is concurrently removed from {string}", async function (residentAlias, householdAlias) {
@@ -440,20 +501,20 @@ When("{string} is concurrently removed from {string}", async function (residentA
 });
 
 When("task {string} is concurrently marked as done", async function (taskAlias) {
-  const task = this.getTask(taskAlias);
-
-  let taskId = this.taskIds.get(taskAlias);
-  if (!taskId) {
-    const householdId = await resolveHouseholdId(this, task.householdAlias);
-    const [rows] = await this.db.execute(
-      "SELECT id FROM task WHERE household_id = ? AND name = ? ORDER BY id DESC LIMIT 1",
-      [householdId, task.name]
-    );
-    expect(rows, `Task "${taskAlias}" must exist`).toHaveLength(1);
-    taskId = rows[0].id;
-  }
-
-  await this.db.execute("UPDATE task SET status = 'done' WHERE id = ?", [taskId]);
+  const taskId = await resolveTaskId(this, taskAlias);
+  const [[row]] = await this.db.execute(
+    "SELECT household_id, assignee_id, manager_id, cookies, due_dt FROM task WHERE id = ?",
+    [taskId]
+  );
+  const [completion] = await this.db.execute(
+    `INSERT INTO task_completion (task_id, household_id, resident_id, cookies, due_dt, credited_cookies, completed_dt)
+     VALUES (?, ?, ?, ?, ?, ?, NOW())`,
+    [taskId, row.household_id, row.assignee_id || row.manager_id, row.cookies, row.due_dt, row.cookies]
+  );
+  await this.db.execute("UPDATE task SET status = 'done', completion_id = ? WHERE id = ?", [
+    completion.insertId,
+    taskId
+  ]);
 });
 
 Then("task {string} is displayed in the task detail view for {string}", async function (taskAlias, householdAlias) {
@@ -469,10 +530,16 @@ Then("task {string} is displayed in the task detail view for {string}", async fu
     await expect(this.page.locator(".brand-subtitle")).toHaveText(household.name);
   }
 
-  // Open task from the list if its detail view is not currently displayed
+  // Open task from the list if its detail view is not currently showing this task
   const detail = this.page.locator(".hk-tasks__detail");
-  if ((await detail.count()) === 0 || !(await detail.isVisible())) {
-    const titleLink = this.page.locator("article.hk-task .hk-task__title", { hasText: task.name });
+  const isAlreadyShowingTask =
+    (await detail.count()) > 0 &&
+    (await detail.isVisible()) &&
+    ((await detail.locator(".hk-tasks__detail-head h2").textContent()) || "").trim() === task.name;
+  if (!isAlreadyShowingTask) {
+    const titleLink = this.page.locator("article.hk-task .hk-task__title", {
+      hasText: exactTextRegex(task.name)
+    });
     await titleLink.click();
   }
   await expect(detail).toBeVisible();
@@ -497,9 +564,10 @@ Then("task {string} is displayed in the task detail view for {string}", async fu
   // Assignee
   const isMine = Boolean(task.assigneeAlias && this.currentAccount && this.currentAccount.alias === task.assigneeAlias);
   const assigneeDd = factRow("Assignee").locator("dd");
+  let assigneeDisplay = null;
   if (task.assigneeAlias) {
     const assignee = this.getAccount(task.assigneeAlias);
-    const assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
+    assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
     await expect(assigneeDd).toContainText(assigneeDisplay);
     if (isMine) {
       await expect(assigneeDd).toContainText("you");
@@ -564,12 +632,21 @@ Then("task {string} is displayed in the task detail view for {string}", async fu
     } else {
       await expect(markDoneButton).toHaveCount(0);
     }
+    const removeAssigneeButton = assigneeDisplay
+      ? detail.getByRole("button", { name: `Remove ${assigneeDisplay} from this task` })
+      : null;
     if (isManager) {
       await expect(reassignButton).toBeVisible();
+      if (removeAssigneeButton) {
+        await expect(removeAssigneeButton).toBeVisible();
+      }
       await expect(editLink).toBeVisible();
       await expect(deleteButton).toBeVisible();
     } else {
       await expect(reassignButton).toHaveCount(0);
+      if (removeAssigneeButton) {
+        await expect(removeAssigneeButton).toHaveCount(0);
+      }
       await expect(editLink).toHaveCount(0);
       await expect(deleteButton).toHaveCount(0);
     }
@@ -605,9 +682,6 @@ When("{string} sets task attribute {string} value to {string}", async function (
     case "description": {
       const input = this.page.locator("#task-description");
       await expect(input).toBeVisible();
-      if (value.length > 2000) {
-        await input.evaluate((el) => el.removeAttribute("maxlength"));
-      }
       await input.fill(value);
       break;
     }
@@ -625,22 +699,6 @@ When("{string} sets task attribute {string} value to {string}", async function (
   }
 });
 
-async function resolveTaskId(world, taskAlias) {
-  const task = world.getTask(taskAlias);
-  let taskId = world.taskIds.get(taskAlias);
-  if (!taskId) {
-    const householdId = await resolveHouseholdId(world, task.householdAlias);
-    const [rows] = await world.db.execute(
-      "SELECT id FROM task WHERE household_id = ? AND name = ? ORDER BY id DESC LIMIT 1",
-      [householdId, task.name]
-    );
-    expect(rows, `Task "${taskAlias}" must exist`).toHaveLength(1);
-    taskId = rows[0].id;
-    world.taskIds.set(taskAlias, taskId);
-  }
-  return taskId;
-}
-
 When("task {string} is concurrently deleted", async function (taskAlias) {
   const taskId = await resolveTaskId(this, taskAlias);
   await this.db.execute("DELETE FROM task WHERE id = ?", [taskId]);
@@ -655,7 +713,7 @@ When("{string} selects {string} as task form assignee", async function (actorAli
   this.getAccount(actorAlias);
   const assignee = this.getAccount(assigneeAlias);
   const assigneeDisplay = assignee.nickname || assignee.name || assignee.alternativeName;
-  const label = this.page.locator("label.hk-person", { hasText: assigneeDisplay }).first();
+  const label = personLabelLocator(this.page, assigneeDisplay).first();
   await expect(label).toBeVisible();
   await label.click();
 });
@@ -669,21 +727,25 @@ When("{string} navigates to edit page of task {string}", async function (actorAl
 Then("task(s) {string} do(es) not exist in Homekeeper", async function (aliasesCsv) {
   for (const taskAlias of parseAliases(aliasesCsv)) {
     const task = this.getTask(taskAlias);
-    let rows;
     const taskId = this.taskIds.get(taskAlias);
-    if (taskId) {
-      [rows] = await this.db.execute("SELECT id FROM task WHERE id = ?", [taskId]);
-    } else if (task.householdAlias) {
-      const householdId = await resolveHouseholdId(this, task.householdAlias);
-      [rows] = await this.db.execute(
-        "SELECT id FROM task WHERE household_id = ? AND name = ?",
-        [householdId, task.name]
-      );
-    } else {
-      [rows] = await this.db.execute("SELECT id FROM task WHERE name = ?", [task.name]);
-    }
+    const householdId = !taskId && task.householdAlias ? await resolveHouseholdId(this, task.householdAlias) : null;
 
-    expect(rows).toHaveLength(0);
+    await expect
+      .poll(async () => {
+        let rows;
+        if (taskId) {
+          [rows] = await this.db.execute("SELECT id FROM task WHERE id = ?", [taskId]);
+        } else if (householdId) {
+          [rows] = await this.db.execute(
+            "SELECT id FROM task WHERE household_id = ? AND name = ?",
+            [householdId, task.name]
+          );
+        } else {
+          [rows] = await this.db.execute("SELECT id FROM task WHERE name = ?", [task.name]);
+        }
+        return rows.length;
+      })
+      .toBe(0);
   }
 });
 
@@ -692,5 +754,10 @@ Then("the cookie total for {string} is {string}", async function (residentAlias,
   const expected = String(expectedTotal).trim();
 
   await expect(this.page.locator(".hk-stat--cookies .hk-stat__value")).toHaveText(expected);
+  await expect(this.page.locator(".points-pill .points-value")).toHaveText(expected);
+});
+
+Then("the header cookie total is {string}", async function (expectedTotal) {
+  const expected = String(expectedTotal).trim();
   await expect(this.page.locator(".points-pill .points-value")).toHaveText(expected);
 });

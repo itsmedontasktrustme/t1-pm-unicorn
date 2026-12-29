@@ -158,6 +158,23 @@ Feature: Housemate deletion
       | actor      | component | operation | action             |
       | Resident 3 | housemate | delete    | Left the household |
 
+  Scenario: Non-owner housemate with two households leaves one from the housemate list and stays in the app
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1, Household 2" exist
+    And housemates "Housemate 1, Housemate 3, Housemate 2" exist
+    And "Resident 2" is signed in
+    And "Resident 2" selects "Household 1" in the household switcher
+    When "Resident 2" navigates to "/people"
+    And "Resident 2" clicks "Leave household"
+    Then message "Leave {Household 1.name}?" is displayed
+    When "Resident 2" clicks "Leave household"
+    Then message "You left {Household 1.name}" is displayed
+    And housemates "Housemate 3" do not exist in Homekeeper
+    And housemates "Housemate 2" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component | operation | action             |
+      | Resident 2 | housemate | delete    | Left the household |
+
   # --- Negative scenarios ---
 
   Scenario: Owner cannot leave a household from settings
@@ -216,6 +233,21 @@ Feature: Housemate deletion
     And "Resident 1" clicks "Remove from household"
     Then message "Remove {Resident 3.nickname}?" is displayed
     When "Resident 1" clicks "Remove"
+    Then message "Something went wrong on our side. Please try again." is displayed
+    And housemates "Housemate 4" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Error message is shown when backend fails while leaving a household
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And "Resident 3" is signed in
+    And "Resident 3" selects "Household 1" in the household switcher
+    And backend returns server error when leaving a household
+    When "Resident 3" navigates to "/settings"
+    And "Resident 3" clicks "Leave household"
+    Then message "Leave {Household 1.name}?" is displayed
+    When "Resident 3" clicks "Leave household"
     Then message "Something went wrong on our side. Please try again." is displayed
     And housemates "Housemate 4" exist in Homekeeper
     And no domain audit records exist in Homekeeper

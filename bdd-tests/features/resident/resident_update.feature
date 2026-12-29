@@ -121,6 +121,21 @@ Feature: Resident profile and nickname management
     And household display name "{Household 2.name}" on the "profile" page
     And message "Owner" is displayed
     And message "Manager" is displayed
+    When "Resident 1" clicks "Open {Household 2.name}"
+    Then "home" page is displayed
+    And details of household "Household 2" are displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Saving an unchanged resident nickname produces no audit record
+    Given residents "Resident 1" exist
+    And "Resident 1" is signed in
+    When "Resident 1" navigates to "/profile"
+    And "Resident 1" clicks "Edit nickname"
+    And "Resident 1" sets resident attribute "nickname" value to "{Resident 1.nickname}"
+    And "Resident 1" clicks "Save"
+    Then button "Edit nickname" is displayed
+    And message "{Resident 1.nickname}" is displayed
+    And residents "Resident 1" exist in Homekeeper
     And no domain audit records exist in Homekeeper
 
   Scenario: Resident cancels editing their nickname
@@ -160,5 +175,17 @@ Feature: Resident profile and nickname management
     And "Resident 1" sets resident attribute "nickname" value to "   "
     And "Resident 1" clicks "Save"
     Then message "Please enter a nickname (max 20 characters)" is displayed
+    And residents "Resident 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Error banner is shown when backend fails to update resident nickname
+    Given residents "Resident 1" exist
+    And "Resident 1" is signed in
+    And backend returns server error when updating resident nickname
+    When "Resident 1" navigates to "/profile"
+    And "Resident 1" clicks "Edit nickname"
+    And "Resident 1" sets resident attribute "nickname" value to "{Resident 1a.nickname}"
+    And "Resident 1" clicks "Save"
+    Then message "Something went wrong on our side. Please try again." is displayed
     And residents "Resident 1" exist in Homekeeper
     And no domain audit records exist in Homekeeper

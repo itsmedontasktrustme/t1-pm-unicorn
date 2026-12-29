@@ -150,6 +150,23 @@ Feature: Housemate creation
     And housemates "Housemate 3a" exist in Homekeeper
     And the cookie total for "Resident 2" is "5"
 
+  Scenario: Resident joins a household via invitation link query parameter
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And invitation "Invitation 1" exists
+    And "Resident 3" is signed in
+    When "Resident 3" navigates to "/household/join?code={Invitation 1.code}"
+    Then message "You’re invited!" is displayed
+    And message "{Household 1.name}" is displayed
+    When "Resident 3" clicks "Join household"
+    Then "home" page is displayed
+    And housemates "Housemate 4" exist in Homekeeper
+    And the following audit records exist in Homekeeper:
+      | actor      | component  | operation | action                                   |
+      | Resident 3 | invitation | update    | Used invitation code {Invitation 1.code} |
+      | Resident 3 | housemate  | create    | Joined with an invitation code           |
+
   # --- Negative scenarios ---
 
   Scenario: Resident cannot join with an unknown invitation code
@@ -232,5 +249,35 @@ Feature: Housemate creation
     And "Resident 3" clicks "Check code"
     And "Resident 3" clicks "Join household"
     Then message "We couldn’t join the household" is displayed
+    And housemates "Housemate 4" do not exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Error banner is shown when backend fails while checking an invitation code
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And invitation "Invitation 1" exists
+    And "Resident 3" is signed in
+    And backend returns server error when checking an invitation code
+    When "Resident 3" navigates to "/household/join"
+    And "Resident 3" enters the invitation code "{Invitation 1.code}"
+    And "Resident 3" clicks "Check code"
+    Then message "We couldn’t check the code" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Resident sees an error when an invitation is concurrently used before clicking Join household
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And invitation "Invitation 1" exists
+    And "Resident 3" is signed in
+    When "Resident 3" navigates to "/household/join"
+    And "Resident 3" enters the invitation code "{Invitation 1.code}"
+    And "Resident 3" clicks "Check code"
+    Then message "You’re invited!" is displayed
+    When invitation "Invitation 1" is concurrently used
+    And "Resident 3" clicks "Join household"
+    Then message "This invitation is invalid or has expired" is displayed
+    And message "Ask the owner for a new one." is displayed
     And housemates "Housemate 4" do not exist in Homekeeper
     And no domain audit records exist in Homekeeper

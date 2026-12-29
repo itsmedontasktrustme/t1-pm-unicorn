@@ -88,6 +88,7 @@ Feature: Task completion
     Then message "Nice work! +5 cookies for you" is displayed
     And tasks "Task 1a" exist in Homekeeper
     And task "Task 1a" is displayed in the task detail view for "Household 1"
+    And the header cookie total is "5"
     And the following audit records exist in Homekeeper:
       | actor      | component | operation | action                                                  |
       | Resident 3 | task      | update    | Marked task "{Task 1.name}" as done (5 cookies credited) |
@@ -124,6 +125,7 @@ Feature: Task completion
     And reloads the page
     Then task "Task 1a" is displayed in the task list for "Household 1"
     And task "Task 1a" is displayed in the task detail view for "Household 1"
+    And the header cookie total is "5"
     And the following audit records exist in Homekeeper:
       | actor      | component | operation | action                                                   |
       | Resident 3 | task      | update    | Marked task "{Task 1.name}" as done (5 cookies credited) |
@@ -231,6 +233,7 @@ Feature: Task completion
     And "Resident 1" opens task "Task 4"
     And "Resident 1" clicks "Return task"
     Then message "Return this task?" is displayed
+    And message "“{Task 4.name}” goes back to TO DO. Its cookies are no longer counted." is displayed
     When "Resident 1" clicks "Return task"
     Then message "Task returned" is displayed
     And tasks "Task 4b" exist in Homekeeper
@@ -406,5 +409,21 @@ Feature: Task completion
     And "Resident 3" opens task "Task 1"
     And task "Task 1" is concurrently deleted
     And "Resident 3" clicks "Mark as done"
+    Then message "This task no longer exists" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Manager sees an error when returning a concurrently deleted task
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 4" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks?filter=done"
+    And "Resident 1" opens task "Task 4"
+    And "Resident 1" clicks "Return task"
+    Then message "Return this task?" is displayed
+    When task "Task 4" is concurrently deleted
+    And "Resident 1" clicks "Return task"
     Then message "This task no longer exists" is displayed
     And no domain audit records exist in Homekeeper

@@ -2,9 +2,9 @@ Feature: Household creation
 
   Background:
     Given the following Google accounts:
-      | alias      | name          | alternative name | email                      |
-      | Resident 1 | Petr Novák    |                  | peter.newman@homekeeper.ci |
-      | Resident 2 | Jana Nováková |                  | jane.newman@homekeeper.ci  |
+      | alias      | name          | email                      |
+      | Resident 1 | Petr Novák    | peter.newman@homekeeper.ci |
+      | Resident 2 | Jana Nováková | jane.newman@homekeeper.ci  |
     And the following households:
       | alias        | name                  |
       | Household 1  | Novákovi              |
@@ -137,7 +137,7 @@ Feature: Household creation
     And housemates "Housemate 2" exist
     And "Resident 1" is signed in
     When "Resident 1" navigates to "/household/new"
-    And "Resident 1" submits household "<duplicate>"
+    And "Resident 1" creates household "<duplicate>"
     Then message "You already own a household with this name" is displayed
     And households "Household 2" exist in Homekeeper
     And no domain audit records exist in Homekeeper
@@ -153,7 +153,7 @@ Feature: Household creation
     And "Resident 1" is signed in
     And backend returns server error when creating a household
     When "Resident 1" navigates to "/household/new"
-    And "Resident 1" submits household "Household 2"
+    And "Resident 1" creates household "Household 2"
     Then message "We couldn’t create the household" is displayed
     And households "Household 2" do not exist in Homekeeper
     And no domain audit records exist in Homekeeper

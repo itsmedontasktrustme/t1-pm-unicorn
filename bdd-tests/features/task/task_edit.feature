@@ -195,6 +195,7 @@ Feature: Task editing
       | name        | {tooLongTaskName} | Please enter a task name (max 100 characters)               |
       | description | {repeat:2001:a}   | The description can have at most 2000 characters            |
       | cookies     | 0                 | The number of cookies must be a whole number from 1 to 100  |
+      | cookies     | -1                | The number of cookies must be a whole number from 1 to 100  |
       | cookies     | 101               | The number of cookies must be a whole number from 1 to 100  |
       | cookies     | 2.5               | The number of cookies must be a whole number from 1 to 100  |
       | due date    | -1d               | The due date can’t be in the past                           |
@@ -285,4 +286,61 @@ Feature: Task editing
     And task "Task 2" is concurrently deleted
     And "Resident 1" clicks "Save changes"
     Then message "This task no longer exists" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Manager navigating directly to edit URL of a completed task sees DONE error
+    Given residents "Resident 1, Resident 3" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 4" exist
+    And tasks "Task 5" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to edit page of task "Task 5"
+    Then message "A task with the status DONE cannot be edited" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Navigating to a non-existent task URL displays not-found message
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    When "Resident 1" navigates to "/tasks/999999"
+    Then message "This task no longer exists." is displayed
+    When "Resident 1" navigates to "/tasks/999999/edit"
+    Then message "This task no longer exists" is displayed
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Former manager sees an error when saving task edits after concurrently losing the manager role
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And tasks "Task 1" exist
+    And "Resident 2" is signed in
+    And "Resident 2" selects "Household 1" in the household switcher
+    When "Resident 2" navigates to "/tasks"
+    And "Resident 2" opens task "Task 1"
+    And "Resident 2" clicks "Edit task"
+    And "Resident 2" sets task attribute "name" value to "{Task 1a.name}"
+    And "Resident 2" concurrently loses the manager role in "Household 1"
+    And "Resident 2" clicks "Save changes"
+    Then message "Only a manager can edit this task" is displayed
+    And tasks "Task 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Error banner is shown when backend fails while saving task edits
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    And backend returns server error when saving a task
+    When "Resident 1" navigates to "/tasks"
+    And "Resident 1" opens task "Task 1"
+    And "Resident 1" clicks "Edit task"
+    And "Resident 1" sets task attribute "name" value to "{Task 1a.name}"
+    And "Resident 1" clicks "Save changes"
+    Then message "Something went wrong on our side. Please try again." is displayed
+    And tasks "Task 1" exist in Homekeeper
     And no domain audit records exist in Homekeeper

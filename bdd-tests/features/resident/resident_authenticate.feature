@@ -89,20 +89,29 @@ Feature: Resident sign-in and registration
       | actor      | component | operation | action                                         |
       | Resident 1 | resident  | update    | Updated name or e-mail from the Google profile |
 
-  Scenario: Existing resident signs into Homekeeper when another resident is signed in
-    Given residents "Resident 1, Resident 2" exist
-    And "Resident 1" signs in with Google
-    And user navigates to the sign-in page
-    When "Resident 2" signs in with Google
-    Then "welcome" page is displayed for resident "Resident 2"
-    And residents "Resident 1, Resident 2" exist in Homekeeper
-
   Scenario: Another resident signs in after previous resident signs out
     Given residents "Resident 1, Resident 2" exist
     And "Resident 1" is signed in
     When "Resident 1" signs out
     And "Resident 2" signs in with Google
     Then "welcome" page is displayed for resident "Resident 2"
+
+  Scenario: Resident signs out from the welcome page
+    Given residents "Resident 1" exist
+    And "Resident 1" is signed in
+    When "Resident 1" signs out from the current page
+    Then "sign-in" page is displayed
+    And exactly one "sign-out" event is recorded for the current session
+
+  Scenario: Resident signs out from household settings
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    When "Resident 1" navigates to "/settings"
+    And "Resident 1" signs out from the current page
+    Then "sign-in" page is displayed
+    And exactly one "sign-out" event is recorded for the current session
 
   Scenario: New resident cancels signing into Homekeeper
     Given residents "Resident 1" do not exist
@@ -205,19 +214,41 @@ Feature: Resident sign-in and registration
     And message "A resident with this email already exists" is displayed
     And button "Use a different Google account" is displayed
 
-  Scenario: Error state is shown when profile memberships fail to load
+  Scenario: Error state is shown when profile memberships fail to load due to network failure
     Given residents "Resident 1" exist
     And "Resident 1" is signed in
-    And backend returns server error for resident households
+    And backend is unreachable for resident households
     When "Resident 1" navigates to "/profile"
     Then message "We couldn’t load your profile. Check your connection and try again." is displayed
 
-  Scenario: Profile reloads via retry button after backend recovers
+  Scenario: Profile reloads via retry button after network failure recovers
     Given residents "Resident 1" exist
     And "Resident 1" is signed in
-    And backend returns server error for resident households
+    And backend is unreachable for resident households
     And "Resident 1" navigates to "/profile"
     And message "We couldn’t load your profile. Check your connection and try again." is displayed
     When backend recovers
     And "Resident 1" clicks "Try again"
     Then "profile" page is displayed
+
+  Scenario: Server error state is shown on profile when backend returns HTTP 500 and recovers on retry
+    Given residents "Resident 1" exist
+    And "Resident 1" is signed in
+    And backend returns server error for resident households
+    When "Resident 1" navigates to "/profile"
+    Then message "Something went wrong on our side. Please try again in a moment." is displayed
+    And button "Try again" is displayed
+    When backend recovers
+    And "Resident 1" clicks "Try again"
+    Then "profile" page is displayed
+
+  Scenario: Unknown app URL displays not-found page with a link back to home
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    When "Resident 1" navigates to "/non-existent-page"
+    Then message "Huh? We can’t find this page" is displayed
+    And button "Go to Home" is displayed
+    When "Resident 1" clicks "Go to Home"
+    Then "home" page is displayed

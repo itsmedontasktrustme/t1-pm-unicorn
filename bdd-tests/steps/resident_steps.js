@@ -1,18 +1,13 @@
 const { Given, When, Then } = require("@cucumber/cucumber");
 const { expect } = require("@playwright/test");
+const { parseAliases } = require("../support/helpers");
 
 const LOGGED_SESSION_KEY = "homekeeper.auth.loggedSignInSession";
 
 async function signInWithGoogle(world, alias) {
   const account = world.getAccount(alias);
 
-  const signedInUserId = await world.page.evaluate(
-    () => JSON.parse(window.sessionStorage.getItem("homekeeper.e2e.auth"))?.user?.id || null
-  );
-  if (signedInUserId && signedInUserId !== account.sub) {
-    await world.page.evaluate(() => window.sessionStorage.removeItem("homekeeper.e2e.auth"));
-    await world.page.goto(`${world.baseUrl}/sign-in`);
-  } else if (!world.page.url().includes("/sign-in")) {
+  if (!world.page.url().includes("/sign-in")) {
     await world.page.goto(`${world.baseUrl}/sign-in`);
   }
   await expect(world.page.getByRole("heading", { name: "Sign in to HomeKeeper" })).toBeVisible();
@@ -65,13 +60,6 @@ Given("user is on the sign-in page", async function () {
 });
 
 // --- Scenario: New resident signs into Homekeeper for the first time ---
-
-function parseAliases(csv) {
-  return csv
-    .split(",")
-    .map((alias) => alias.trim())
-    .filter(Boolean);
-}
 
 Given("resident(s) {string} do(es) not exist", async function (aliasesCsv) {
   for (const alias of parseAliases(aliasesCsv)) {
@@ -179,6 +167,21 @@ When("{string} signs out", async function (alias) {
   await expect(this.page).toHaveURL(/\/sign-in(\?.*)?$/);
 });
 
+When("{string} signs out from the current page", async function (alias) {
+  const account = this.getAccount(alias);
+  this.currentAccount = account;
+
+  const signOutLogPromise = this.page.waitForResponse(
+    (res) => res.url().includes("/api/auth/sign-out") && res.request().method() === "POST"
+  );
+
+  await this.page.getByRole("button", { name: "Sign out" }).click();
+
+  const signOutLogResponse = await signOutLogPromise;
+  expect(signOutLogResponse.status()).toBe(200);
+  await expect(this.page).toHaveURL(/\/sign-in(\?.*)?$/);
+});
+
 When("user navigates to the sign-in page", async function () {
   await this.page.goto(`${this.baseUrl}/sign-in`);
 });
@@ -191,9 +194,6 @@ When("{string} sets resident attribute {string} value to {string}", async functi
     case "nickname": {
       const input = this.page.locator("#nickname");
       await expect(input).toBeVisible();
-      if (value.length > 20) {
-        await input.evaluate((el) => el.removeAttribute("maxlength"));
-      }
       await input.fill(value);
       break;
     }

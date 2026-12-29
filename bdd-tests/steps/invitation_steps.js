@@ -1,5 +1,6 @@
 const { Given, When, Then } = require("@cucumber/cucumber");
 const { expect } = require("@playwright/test");
+const { parseAliases, resolveHouseholdId, apiRequest } = require("../support/helpers");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CODE_PATTERN = /^HK-[A-Z0-9]{4}-[A-Z0-9]{2}$/;
@@ -21,22 +22,6 @@ function parseValidUntil(raw) {
   return parsed;
 }
 
-async function resolveHouseholdId(world, householdAlias) {
-  const cachedId = world.householdIds.get(householdAlias);
-  if (cachedId) {
-    return cachedId;
-  }
-
-  const household = world.getHousehold(householdAlias);
-  const [rows] = await world.db.execute(
-    "SELECT id FROM household WHERE name = ? ORDER BY id DESC LIMIT 1",
-    [household.name]
-  );
-  expect(rows, `Household "${householdAlias}" must exist`).toHaveLength(1);
-  world.householdIds.set(householdAlias, rows[0].id);
-  return rows[0].id;
-}
-
 // --- Setup ---
 
 Given("the following invitations:", function (dataTable) {
@@ -52,13 +37,6 @@ Given("the following invitations:", function (dataTable) {
     });
   }
 });
-
-function parseAliases(csv) {
-  return csv
-    .split(",")
-    .map((alias) => alias.trim())
-    .filter(Boolean);
-}
 
 Given("invitation(s) {string} exist(s)", async function (aliasesCsv) {
   for (const invitationAlias of parseAliases(aliasesCsv)) {
@@ -76,10 +54,7 @@ Given("invitation(s) {string} exist(s)", async function (aliasesCsv) {
     );
     const createdBy = ownerRows[0]?.resident_id ?? null;
 
-    await this.db.execute("DELETE FROM invitation WHERE household_id = ? OR code = ?", [
-      householdId,
-      invitation.code
-    ]);
+    await this.db.execute("DELETE FROM invitation WHERE code = ?", [invitation.code]);
     await this.db.execute(
       "INSERT INTO invitation (household_id, code, expiration_dt, created_by) VALUES (?, ?, ?, ?)",
       [householdId, invitation.code, expiration, createdBy]
@@ -99,6 +74,32 @@ When("{string} enters (the )invitation code {string}", async function (residentA
   await codeInput.fill(resolvedCode);
 });
 
+When("{string} sets invitation count to {string}", async function (residentAlias, rawCount) {
+  this.getAccount(residentAlias);
+  const count = String(rawCount).trim();
+  const select = this.page.locator("#invitation-count");
+  await expect(select).toBeVisible();
+  await select.selectOption(count);
+});
+
+When("{string} creates {string} invitations for {string} via API", async function (residentAlias, rawCount, householdAlias) {
+  this.getAccount(residentAlias);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+  await apiRequest(this, {
+    method: "POST",
+    path: `/api/households/${encodeURIComponent(householdId)}/invitation`,
+    body: { count: Number(rawCount) }
+  });
+});
+
+When("invitation {string} is concurrently used", async function (invitationAlias) {
+  const invitation = this.getInvitation(invitationAlias);
+  await this.db.execute(
+    "UPDATE invitation SET used_dt = NOW() WHERE code = ?",
+    [invitation.code]
+  );
+});
+
 // --- Assertions ---
 
 Then("invitation(s) {string} exist(s) in Homekeeper", async function (aliasesCsv) {
@@ -110,7 +111,7 @@ Then("invitation(s) {string} exist(s) in Homekeeper", async function (aliasesCsv
     const householdId = await resolveHouseholdId(this, invitation.householdAlias);
 
     const [rows] = await this.db.execute(
-      "SELECT id, code, expiration_dt, used_by FROM invitation WHERE household_id = ? AND used_by IS NULL ORDER BY id DESC LIMIT 1",
+      "SELECT id, code, expiration_dt, used_by FROM invitation WHERE household_id = ? AND used_dt IS NULL AND superseded = 0 ORDER BY id DESC LIMIT 1",
       [householdId]
     );
 
@@ -138,7 +139,55 @@ Then("invitation(s) {string} exist(s) in Homekeeper", async function (aliasesCsv
     expect(new Set(codes).size).toBe(codes.length);
   }
 
-  await expect(this.page.locator(".hk-share__value")).toContainText(codes[codes.length - 1]);
+  const latestCode = codes[codes.length - 1];
+  await expect(this.page.locator(".hk-share__value", { hasText: latestCode })).toBeVisible();
+});
+
+Then("{string} active invitations exist for {string} in Homekeeper", async function (rawCount, householdAlias) {
+  const expectedCount = Number(rawCount);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+
+  const [rows] = await this.db.execute(
+    `SELECT code, expiration_dt, used_dt, superseded
+       FROM invitation
+      WHERE household_id = ? AND used_dt IS NULL AND superseded = 0 AND expiration_dt > NOW()
+      ORDER BY id DESC`,
+    [householdId]
+  );
+
+  expect(rows).toHaveLength(expectedCount);
+  const uniqueCodes = new Set(rows.map((r) => r.code));
+  expect(uniqueCodes.size).toBe(expectedCount);
+  for (const row of rows) {
+    expect(row.code).toMatch(CODE_PATTERN);
+  }
+
+  const shareValues = this.page.locator(".hk-share__value");
+  if ((await shareValues.count()) > 0) {
+    await expect(shareValues).toHaveCount(expectedCount);
+    for (const row of rows) {
+      await expect(shareValues.filter({ hasText: row.code })).toHaveCount(1);
+    }
+  }
+});
+
+Then("active invitation list displays {string} codes for {string}", async function (rawCount, householdAlias) {
+  const expectedCount = Number(rawCount);
+  const householdId = await resolveHouseholdId(this, householdAlias);
+
+  const [rows] = await this.db.execute(
+    `SELECT code
+       FROM invitation
+      WHERE household_id = ? AND used_dt IS NULL AND superseded = 0 AND expiration_dt > NOW()
+      ORDER BY id DESC`,
+    [householdId]
+  );
+
+  expect(rows).toHaveLength(expectedCount);
+  const listValues = this.page.locator(".hk-inv__value");
+  await expect(listValues).toHaveCount(expectedCount);
+  const displayed = (await listValues.allTextContents()).map((t) => t.trim());
+  expect(displayed).toEqual(rows.map((r) => r.code));
 });
 
 Then("{string} has a new valid invitation code and invitation {string} is still valid", async function (householdAlias, invitationAlias) {
@@ -160,7 +209,7 @@ Then("{string} has a new valid invitation code and invitation {string} is still 
     expect(new Date(row.expiration_dt).getTime()).toBeGreaterThan(Date.now());
   }
 
-  await expect(this.page.locator(".hk-share__value")).toContainText(created.code);
+  await expect(this.page.locator(".hk-share__value", { hasText: created.code })).toBeVisible();
 });
 
 Then("no invitation exists for {string}", async function (householdAlias) {

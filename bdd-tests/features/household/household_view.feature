@@ -19,6 +19,10 @@ Feature: Household view
       | Housemate 5 | Household 1 | Resident 1 |                |
       | Housemate 6 | Household 2 | Resident 1 |                |
       | Housemate 7 | Household 1 | Resident 3 | manager        |
+    And the following tasks:
+      | alias  | household   | name             | description          | assignee   | cookies | due date | due time | status    |
+      | Task 1 | Household 1 | Water the plants | Water all the plants | Resident 1 |       5 |      +1d |    20:00 | Assigned  |
+      | Task 2 | Household 1 | Clean the table  | Wipe after dinner    |            |       3 |      +2d |    20:00 | Available |
     And user is on the sign-in page
 
   # --- Positive scenarios ---
@@ -140,6 +144,21 @@ Feature: Household view
     And reloads the page
     Then details of household "Household 2" are displayed
 
+  Scenario: Home dashboard shows task stats, due soon list, and solo-member hint
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1, Task 2" exist
+    And "Resident 1" is signed in
+    When "Resident 1" navigates to "/home"
+    Then details of household "Household 1" are displayed
+    And message "Open tasks" is displayed
+    And message "Assigned to you" is displayed
+    And message "Due soon" is displayed
+    And message "{Task 1.name}" is displayed
+    And message "{Task 2.name}" is displayed
+    And message "It’s just you for now" is displayed
+
   # --- Negative scenarios ---
 
   Scenario: Resident without any household is redirected from home to welcome page
@@ -148,14 +167,27 @@ Feature: Household view
     When "Resident 1" navigates to "/home"
     Then "welcome" page is displayed
 
-  Scenario: Error state is shown when backend fails to load household details and recovers on retry
+  Scenario: Error state is shown when backend is unreachable while loading household details and recovers on retry
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    And backend is unreachable when loading household details
+    When "Resident 1" navigates to "/home"
+    Then message "We couldn’t load this household. Check your connection and try again." is displayed
+    And button "Try again" is displayed
+    When backend recovers
+    And "Resident 1" clicks "Try again"
+    Then details of household "Household 1" are displayed
+
+  Scenario: Server error state is shown when backend returns HTTP 500 while loading household details and recovers on retry
     Given residents "Resident 1" exist
     And households "Household 1" exist
     And housemates "Housemate 1" exist
     And "Resident 1" is signed in
     And backend returns server error when loading household details
     When "Resident 1" navigates to "/home"
-    Then message "We couldn’t load this household. Check your connection and try again." is displayed
+    Then message "Something went wrong on our side. Please try again in a moment." is displayed
     And button "Try again" is displayed
     When backend recovers
     And "Resident 1" clicks "Try again"

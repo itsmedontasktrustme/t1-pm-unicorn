@@ -68,10 +68,10 @@ Feature: Housemate private household nickname
     And household display name "{Household 1.name}" in the menu
     And household display name "{Household 1.name}" on the "home" page
     And the following audit records exist in Homekeeper:
-      | actor      | component | operation | action |
-      | <resident> | housemate | update    | *      |
-      | <resident> | housemate | update    | *      |
-      | <resident> | housemate | update    | *      |
+      | actor      | component | operation | action                         |
+      | <resident> | housemate | update    | Changed the household nickname |
+      | <resident> | housemate | update    | Changed the household nickname |
+      | <resident> | housemate | update    | Changed the household nickname |
 
     Examples:
       | resident   | initial     | firstNickname | afterFirst   | secondNickname | afterSecond  | comment            |
@@ -125,8 +125,8 @@ Feature: Housemate private household nickname
     Then household display name "Tom's Place" in the menu
     And household display name "Tom's Place" on the "home" page
     And the following audit records exist in Homekeeper:
-      | actor      | component | operation | action |
-      | Resident 1 | housemate | update    | *      |
+      | actor      | component | operation | action                         |
+      | Resident 1 | housemate | update    | Changed the household nickname |
 
   Scenario: Resident with two households sets and clears private nicknames independently per household
     Given residents "Resident 1" exist
@@ -153,9 +153,9 @@ Feature: Housemate private household nickname
     Then housemates "Housemate 1, Housemate 2a" exist in Homekeeper
     And household switcher displays names "{Household 1.name}, City Flat"
     And the following audit records exist in Homekeeper:
-      | actor      | component | operation | action |
-      | Resident 1 | housemate | update    | *      |
-      | Resident 1 | housemate | update    | *      |
+      | actor      | component | operation | action                         |
+      | Resident 1 | housemate | update    | Changed the household nickname |
+      | Resident 1 | housemate | update    | Changed the household nickname |
 
   Scenario Outline: Owner sees the expected household name across all screens and dialogs
     Given residents "Resident 1, Resident 2, Resident 3" exist
@@ -260,9 +260,9 @@ Feature: Housemate private household nickname
     Then housemates "Housemate 1" exist in Homekeeper
     And household display name "{Household 1.name}" in the menu
     And the following audit records exist in Homekeeper:
-      | actor      | component | operation | action |
-      | Resident 1 | housemate | update    | *      |
-      | Resident 1 | housemate | update    | *      |
+      | actor      | component | operation | action                         |
+      | Resident 1 | housemate | update    | Changed the household nickname |
+      | Resident 1 | housemate | update    | Changed the household nickname |
 
   Scenario: Housemate sets a private household nickname with maximum allowed length (20 characters)
     Given residents "Resident 1" exist
@@ -275,8 +275,21 @@ Feature: Housemate private household nickname
     Then housemates "Housemate 1c" exist in Homekeeper
     And household display name "{Housemate 1c.nickname}" in the menu
     And the following audit records exist in Homekeeper:
-      | actor      | component | operation | action |
-      | Resident 1 | housemate | update    | *      |
+      | actor      | component | operation | action                         |
+      | Resident 1 | housemate | update    | Changed the household nickname |
+
+  Scenario: Saving an unchanged private household nickname produces no audit record
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1a" exist
+    And "Resident 1" is signed in
+    When "Resident 1" navigates to "/home"
+    And "Resident 1" sets housemate attribute "nickname" value to "My Home"
+    And "Resident 1" clicks "Save"
+    Then button "Cancel" is not displayed
+    And housemates "Housemate 1a" exist in Homekeeper
+    And household display name "My Home" in the menu
+    And no domain audit records exist in Homekeeper
 
   Scenario: Housemate cancels editing their private household nickname
     Given residents "Resident 1" exist

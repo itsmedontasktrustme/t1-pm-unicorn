@@ -89,7 +89,7 @@ Feature: Household history
     And message "When housemates finish tasks, you’ll see who did what, who marked it done and the cookies they earned." is displayed
     And button "Go to Task board" is displayed
     When "Resident 1" clicks "Go to Task board"
-    Then message "Tasks" is displayed
+    Then "tasks" page is displayed
     And no domain audit records exist in Homekeeper
 
   Scenario: Switching household updates the household history view
@@ -156,7 +156,8 @@ Feature: Household history
     Then message "Leave {Household 1.name}?" is displayed
     When "Resident 3" clicks "Leave household"
     Then "welcome" page is displayed
-    When "Resident 1" signs in with Google
+    When "Resident 3" signs out
+    And "Resident 1" signs in with Google
     And "Resident 1" selects "Household 1" in the household switcher
     And "Resident 1" navigates to "/history"
     Then household history cookie totals are displayed in order:
@@ -233,7 +234,26 @@ Feature: Household history
 
   # --- Negative scenarios ---
 
-  Scenario: Error state is shown when backend fails to load household history and recovers on retry
+  Scenario: Error state is shown when backend is unreachable while loading household history and recovers on retry
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And tasks "Task 1" exist
+    And "Resident 1" is signed in
+    And "Resident 1" selects "Household 1" in the household switcher
+    And backend is unreachable when loading household history
+    When "Resident 1" navigates to "/history"
+    Then message "We couldn’t load the history. Check your connection and try again." is displayed
+    And button "Try again" is displayed
+    When backend recovers
+    And "Resident 1" clicks "Try again"
+    Then message "Cookies by housemate" is displayed
+    And household history lists completed tasks:
+      | task   | assignee   | marked by  | cookies |
+      | Task 1 | Resident 1 | Resident 1 | 5       |
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Server error state is shown when backend returns HTTP 500 while loading household history and recovers on retry
     Given residents "Resident 1" exist
     And households "Household 1" exist
     And housemates "Housemate 1" exist
@@ -242,7 +262,7 @@ Feature: Household history
     And "Resident 1" selects "Household 1" in the household switcher
     And backend returns server error when loading household history
     When "Resident 1" navigates to "/history"
-    Then message "We couldn’t load the history. Check your connection and try again." is displayed
+    Then message "Something went wrong on our side. Please try again in a moment." is displayed
     And button "Try again" is displayed
     When backend recovers
     And "Resident 1" clicks "Try again"

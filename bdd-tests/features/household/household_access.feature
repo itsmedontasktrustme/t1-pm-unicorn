@@ -73,3 +73,51 @@ Feature: Household access isolation and cross-household permissions
     When unauthenticated user requests household "Household 1" via API
     Then API response status is "401"
     And no domain audit records exist in Homekeeper
+
+  Scenario: Requesting a non-existent household via API returns 403 without leaking existence
+    Given residents "Resident 1" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1" exist
+    And "Resident 1" is signed in
+    When "Resident 1" requests non-existent household via API
+    Then API response status is "403"
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Non-owner housemate cannot rename or delete household or manage roles/members via API
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And "Resident 2" is signed in
+    When "Resident 2" renames household "Household 1" to "Hacked" via API
+    Then API response status is "403"
+    When "Resident 2" deletes household "Household 1" via API
+    Then API response status is "403"
+    When "Resident 2" sends role change "grant-manager" for resident "Resident 2" in "Household 1" via API
+    Then API response status is "403"
+    When "Resident 2" removes resident "Resident 1" from "Household 1" via API
+    Then API response status is "403"
+    And households "Household 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Owner cannot leave, remove themselves, or delete account with other housemates via API
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And "Resident 1" is signed in
+    When "Resident 1" leaves household "Household 1" via API
+    Then API response status is "409"
+    When "Resident 1" removes resident "Resident 1" from "Household 1" via API
+    Then API response status is "409"
+    When "Resident 1" deletes account via API
+    Then API response status is "409"
+    And housemates "Housemate 1" exist in Homekeeper
+    And no domain audit records exist in Homekeeper
+
+  Scenario: Resident cannot read another resident's audit history via API
+    Given residents "Resident 1, Resident 2" exist
+    And households "Household 1" exist
+    And housemates "Housemate 1, Housemate 3" exist
+    And "Resident 2" is signed in
+    When "Resident 2" requests audit history of "Resident 1" via API
+    Then API response status is "403"
+    And no domain audit records exist in Homekeeper
