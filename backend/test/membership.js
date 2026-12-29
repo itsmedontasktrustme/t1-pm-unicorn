@@ -37,7 +37,7 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
 
       expect(await ron.post(`${path}/leave`)).to.have.status(200);
 
-      expect(await ron.get(path)).to.have.status(404);
+      expect(await ron.get(path)).to.have.status(403);
       expect((await ron.get("/api/households")).body.households).to.have.length(0);
       expect(await memberIds()).to.not.include(ron.id);
 
@@ -74,7 +74,7 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
 
     it("someone who is not a housemate cannot leave", async () => {
       const outsider = await signIn("Draco Malfoy");
-      expect(await outsider.post(`${path}/leave`)).to.have.status(404);
+      expect(await outsider.post(`${path}/leave`)).to.have.status(403);
     });
   });
 
@@ -85,7 +85,7 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
       expect(res).to.have.status(200);
       expect(res.body.household.members.map((member) => member.id)).to.not.include(ginny.id);
       expect(res.body.household.tasks.find((task) => task.id === todo.id).assigneeId).to.equal(null);
-      expect(await ginny.get(path)).to.have.status(404);
+      expect(await ginny.get(path)).to.have.status(403);
 
     });
 
@@ -131,7 +131,7 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
       expect(await molly.delete(path, { name: "  The Burrow " })).to.have.status(200);
 
       for (const resident of [molly, ron, ginny]) {
-        expect(await resident.get(path)).to.have.status(404);
+        expect(await resident.get(path)).to.have.status(403);
       }
       expect((await ron.get("/api/households")).body.households.map((item) => item.id)).to.deep.equal([other.id]);
       expect((await ron.get("/api/me/history")).body.history.completed).to.have.length(0);
@@ -161,7 +161,7 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
 
     it("outsiders do not learn that the household exists", async () => {
       const outsider = await signIn("Draco Malfoy");
-      expect(await outsider.delete(path, { name: "The Burrow" })).to.have.status(404);
+      expect(await outsider.delete(path, { name: "The Burrow" })).to.have.status(403);
     });
   });
 
@@ -191,7 +191,7 @@ describe("Leaving, removing, deleting a household and the account (HK-278)", () 
 
       expect(await ron.delete("/api/me")).to.have.status(200);
 
-      expect(await molly.get(`/api/households/${alone.id}`)).to.have.status(404);
+      expect(await molly.get(`/api/households/${alone.id}`)).to.have.status(403);
       expect(await database("household").where({ id: alone.id })).to.have.length(0);
       expect(await memberIds()).to.not.include(ron.id);
       const { tasks } = (await molly.get(path)).body.household;

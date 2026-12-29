@@ -24,16 +24,6 @@ async function submitHouseholdForm(world, residentAlias, householdAlias) {
   }
 
   await nameInput.fill(household.rawName);
-
-  if (household.rawDescription) {
-    const descriptionInput = world.page.locator("#household-description");
-    await expect(descriptionInput).toBeVisible();
-    if (household.rawDescription.length > 255) {
-      await descriptionInput.evaluate((el) => el.removeAttribute("maxlength"));
-    }
-    await descriptionInput.fill(household.rawDescription);
-  }
-
   await world.page.getByRole("button", { name: "Create household" }).click();
 }
 
@@ -44,16 +34,11 @@ Given("the following households:", async function (dataTable) {
     const alias = row.alias.trim();
     const rawName = this.resolvePlaceholders(parseTableValue(row.name));
     const trimmedName = rawName.trim();
-    const rawDescription = this.resolvePlaceholders(parseTableValue(row.description));
-    const trimmedDescription = rawDescription.trim();
 
     this.households.set(alias, {
       alias,
       name: trimmedName,
-      rawName,
-      description: trimmedDescription,
-      rawDescription,
-      hasDescriptionColumn: Object.prototype.hasOwnProperty.call(row, "description")
+      rawName
     });
 
     if (trimmedName) {
@@ -72,15 +57,10 @@ function parseAliases(csv) {
 Given("household(s) {string} exist(s)", async function (aliasesCsv) {
   for (const householdAlias of parseAliases(aliasesCsv)) {
     const household = this.getHousehold(householdAlias);
-    const [hhResult] = this.hasHouseholdDescriptionColumn
-      ? await this.db.execute(
-          "INSERT INTO household (name, description) VALUES (?, ?)",
-          [household.name, household.description || null]
-        )
-      : await this.db.execute(
-          "INSERT INTO household (name) VALUES (?)",
-          [household.name]
-        );
+    const [hhResult] = await this.db.execute(
+      "INSERT INTO household (name) VALUES (?)",
+      [household.name]
+    );
     this.householdIds.set(householdAlias, hhResult.insertId);
   }
 });
@@ -136,44 +116,25 @@ Then("household(s) {string} exist(s) in Homekeeper", async function (aliasesCsv)
       (variantMatch ? this.householdIds.get(variantMatch[1]) : undefined);
     // Different owners can use the same name. A new alias must match a new row.
     const knownIds = new Set(this.householdIds.values());
-    const selectColumns = this.hasHouseholdDescriptionColumn ? "id, name, description" : "id, name";
-    const baseHousehold = variantMatch ? this.households.get(variantMatch[1]) : null;
-    const shouldCheckDescription = Boolean(
-      household.description || (baseHousehold?.description && household.hasDescriptionColumn)
-    );
 
     let matchedRow = null;
     await expect
       .poll(async () => {
         const [rows] = storedId
           ? await this.db.execute(
-              `SELECT ${selectColumns} FROM household WHERE id = ?`,
+              "SELECT id, name FROM household WHERE id = ?",
               [storedId]
             )
           : await this.db.execute(
-              `SELECT ${selectColumns} FROM household WHERE name = ? ORDER BY id DESC`,
+              "SELECT id, name FROM household WHERE name = ? ORDER BY id DESC",
               [household.name]
             );
         matchedRow = storedId ? rows[0] : rows.find((row) => !knownIds.has(row.id));
-        if (!matchedRow || matchedRow.name !== household.name) {
-          return false;
-        }
-        if (shouldCheckDescription && this.hasHouseholdDescriptionColumn) {
-          return (matchedRow.description || "") === household.description;
-        }
-        return true;
+        return Boolean(matchedRow && matchedRow.name === household.name);
       })
       .toBe(true);
 
     expect(matchedRow.name).toBe(household.name);
-    if (shouldCheckDescription) {
-      expect(
-        this.hasHouseholdDescriptionColumn,
-        `Household "${householdAlias}" expects description "${household.description}", but column household.description does not exist in DB`
-      ).toBe(true);
-      expect(matchedRow.description || "").toBe(household.description);
-    }
-
     this.householdIds.set(householdAlias, matchedRow.id);
   }
 });
@@ -228,9 +189,6 @@ Then("details of household {string} are displayed", async function (householdAli
   const household = this.getHousehold(householdAlias);
 
   await expect(this.page.locator(".hk-household__head h2")).toHaveText(household.name);
-  if (household.description) {
-    await expect(this.page.locator(".hk-household__description")).toHaveText(household.description);
-  }
   await expect(this.page.locator("#housemates-title")).toBeVisible();
 
   const switcher = this.page.getByLabel("Switch household");
@@ -264,27 +222,9 @@ When("{string} sets household attribute {string} value to {string}", async funct
       await input.fill(value);
       break;
     }
-    case "description": {
-      const input = this.page.locator("#shared-household-description");
-      await expect(input).toBeVisible();
-      if (value.length > 255) {
-        await input.evaluate((el) => el.removeAttribute("maxlength"));
-      }
-      await input.fill(value);
-      break;
-    }
     default:
-      throw new Error(`Unknown household attribute "${attribute}". Supported: name, description.`);
+      throw new Error(`Unknown household attribute "${attribute}". Supported: name.`);
   }
-});
-
-Then("household {string} displays description tooltip {string}", async function (householdAlias, rawExpected) {
-  const household = this.getHousehold(householdAlias);
-  const expected = this.resolvePlaceholders(rawExpected);
-  const escaped = expected.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-  const titledWithText = this.page.locator(`[title="${escaped}"]`, { hasText: household.name });
-  const anyTitled = this.page.locator(`[title="${escaped}"]`);
-  await expect(titledWithText.or(anyTitled).first()).toBeAttached();
 });
 
 async function resolveHouseholdIdForStep(world, householdAlias) {

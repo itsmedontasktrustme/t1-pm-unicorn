@@ -13,7 +13,7 @@
  * The screens never offer an action the resident is not allowed to do, so most errors
  * only show up when someone else changed the task meanwhile.
  */
-import { ApiError, placeholderStore } from "./households";
+import { ApiError, NOT_MEMBER, placeholderStore } from "./households";
 import { request, USE_PLACEHOLDER_API } from "./client";
 
 const { load, save, delay, residentOf, isMember } = placeholderStore;
@@ -84,7 +84,7 @@ function context(user, householdId) {
   const household = data.households.find((item) => item.id === householdId);
 
   if (!household || !isMember(household, resident.id)) {
-    throw new ApiError("not-found", "Household not found.", 404);
+    throw new ApiError("not-member", NOT_MEMBER, 403);
   }
 
   const me = household.members.find((member) => member.id === resident.id);

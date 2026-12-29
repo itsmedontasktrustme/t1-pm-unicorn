@@ -6,9 +6,9 @@ Feature: Household access isolation and cross-household permissions
       | Resident 1 | Petr Novák    | Petr     | peter.newman@homekeeper.ci |
       | Resident 2 | Jana Nováková | Jana     | jane.newman@homekeeper.ci  |
     And the following households:
-      | alias       | name          | description      |
-      | Household 1 | Novákovi      | Family house     |
-      | Household 2 | Byt Vinohrady | Shared apartment |
+      | alias       | name          |
+      | Household 1 | Novákovi      |
+      | Household 2 | Byt Vinohrady |
     And the following housemates:
       | alias       | household   | resident   | roles          |
       | Housemate 1 | Household 1 | Resident 1 | owner, manager |

@@ -14,9 +14,9 @@ Feature: Resident sign-in and registration
       | name           | value                               |
       | emailExistsUrl | /sign-in?status=email-exists&email= |
     And the following households:
-      | alias       | name          | description  |
-      | Household 1 | Novákovi      | Family house |
-      | Household 2 | Byt Vinohrady |              |
+      | alias       | name          |
+      | Household 1 | Novákovi      |
+      | Household 2 | Byt Vinohrady |
     And the following housemates:
       | alias       | household   | resident   | roles          |
       | Housemate 1 | Household 1 | Resident 1 | owner, manager |

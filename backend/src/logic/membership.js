@@ -19,8 +19,8 @@
  */
 const database = require("../database");
 const { audit, quoted } = require("./audit");
-const { badRequest, conflict, forbidden, notFound } = require("./errors");
-const { requireMembership, rolesOf, MESSAGES: HOUSEHOLD_MESSAGES } = require("./households");
+const { badRequest, conflict, forbidden } = require("./errors");
+const { notMember, requireMembership, rolesOf } = require("./households");
 const { nicknameOf } = require("./nickname");
 
 const MESSAGES = {
@@ -78,7 +78,7 @@ async function leaveHousehold(householdId, residentId) {
   await database.transaction(async (trx) => {
     const me = await lockHousemate(trx, id, residentId);
     if (!me) {
-      throw notFound(HOUSEHOLD_MESSAGES.notFound);
+      throw notMember();
     }
     if (me.roles.includes("owner")) {
       throw conflict(MESSAGES.ownerCannotLeave, "owner-cannot-leave");
@@ -139,7 +139,7 @@ async function deleteHousehold(householdId, confirmName, residentId) {
     const household = await trx("household").where({ id }).forUpdate().first();
     const me = household ? await lockHousemate(trx, id, residentId) : null;
     if (!me) {
-      throw notFound(HOUSEHOLD_MESSAGES.notFound);
+      throw notMember();
     }
     if (!me.roles.includes("owner")) {
       throw forbidden(MESSAGES.onlyOwnerDeletes, "not-owner");

@@ -142,3 +142,22 @@ test("HK-278 BR-HH-50 / 54: the owner removes a housemate after seeing the conse
   expect(screen.getByText("Ron W. was removed from Gryffindor Tower")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Manage Ron W." })).not.toBeInTheDocument();
 });
+
+test("US11 2a: a housemate leaves the household from the People page", async () => {
+  await renderPeople("hh-private-drive");
+
+  userEvent.click(screen.getByRole("button", { name: "Leave household" }));
+  const dialog = within(screen.getByRole("alertdialog"));
+  expect(dialog.getByRole("heading", { name: "Leave Private Drive No. 4?" })).toBeInTheDocument();
+  userEvent.click(dialog.getByRole("button", { name: "Leave household" }));
+  await settle();
+
+  expect(screen.getByText("You left Private Drive No. 4")).toBeInTheDocument();
+  expect(screen.queryByText(/Housemates of Private Drive No. 4/)).not.toBeInTheDocument();
+});
+
+test("BR-HH-52: the owner is not offered to leave in the housemate list", async () => {
+  await renderPeople("hh-gryffindor");
+
+  expect(screen.queryByRole("button", { name: "Leave household" })).not.toBeInTheDocument();
+});

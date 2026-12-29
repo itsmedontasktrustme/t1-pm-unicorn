@@ -15,8 +15,9 @@ const NAME_MAX = 20;
 const MESSAGES = {
   name: "Please enter a household name (max 20 characters)",
   duplicateName: "You already own a household with this name",
+  onlyOwnerEdits: "Only the owner can edit this household",
   nickname: "The nickname can have at most 20 characters",
-  notFound: "Household not found.",
+  notMember: "You are not a housemate of this household",
   memberNotFound: "Housemate not found."
 };
 
@@ -74,12 +75,17 @@ async function findMembership(householdId, residentId) {
   return { housemateId: row.id, roles: rolesOf(roleRows.map((item) => item.role)) };
 }
 
-/** Only members see a household; for everyone else it does not exist (404, nothing leaks). */
+const notMember = () => forbidden(MESSAGES.notMember, "not-member");
+
+/**
+ * BR-HH-04: only housemates can use a household; everyone else gets 403. An unknown household gets
+ * the same answer, so an outsider cannot find out which households exist.
+ */
 async function requireMembership(householdId, residentId) {
   const id = Number(householdId);
   const membership = Number.isInteger(id) && id > 0 ? await findMembership(id, residentId) : null;
   if (!membership) {
-    throw notFound(MESSAGES.notFound);
+    throw notMember();
   }
   return { householdId: id, ...membership };
 }
@@ -152,13 +158,12 @@ async function renameHousehold(householdId, residentId, input) {
     const owner = await trx("housemate_role")
       .where({ housemate_id: housemateId, role: "owner" })
       .forUpdate().first();
-    if (!owner) throw forbidden("Only the owner can rename a household.", "not-owner");
+    if (!owner) throw forbidden(MESSAGES.onlyOwnerEdits, "not-owner");
 
     const { name } = validateHousehold(input || {});
     await lockResident(trx, residentId);
     if (await ownsHouseholdNamed(trx, residentId, name, id)) {
-      const message = "The owner already owns a household with this name";
-      throw conflict(message, "duplicate-household-name", { name: message });
+      throw conflict(MESSAGES.duplicateName, "duplicate-household-name", { name: MESSAGES.duplicateName });
     }
     await trx("household").where({ id }).update({ name });
     const { nickname } = await trx("housemate").where({ id: housemateId }).first("nickname");
@@ -198,7 +203,16 @@ async function setNickname(householdId, residentId, nickname) {
   if (clean.length > NAME_MAX) {
     throw badRequest(MESSAGES.nickname, "invalid", { nickname: MESSAGES.nickname });
   }
-  await database("housemate").where({ id: housemateId }).update({ nickname: clean || null });
+  await database.transaction(async (trx) => {
+    const current = await trx("housemate").where({ id: housemateId }).forUpdate().first("nickname");
+    // The housemate can be removed between the membership check and the lock.
+    if (!current) throw notMember();
+    if ((current.nickname || "") === clean) return;
+    await trx("housemate").where({ id: housemateId }).update({ nickname: clean || null });
+    // BR-AUD-01. The nickname is private, so its value is not part of the record.
+    await audit(trx, { entity: "housemate", entityId: housemateId, actorId: residentId, householdId: id,
+      operation: "update", action: "Changed the household nickname" });
+  });
   const household = await database("household").where({ id }).first("id", "name");
   return { id: String(household.id), name: clean || household.name, originalName: household.name, nickname: clean };
 }
@@ -253,6 +267,7 @@ module.exports = {
   cookiesByResident,
   listMembers,
   findMembership,
+  notMember,
   requireMembership,
   listMyHouseholds,
   ownsHouseholdNamed,

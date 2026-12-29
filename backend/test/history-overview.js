@@ -84,7 +84,7 @@ describe("HK-88 / HK-91 history overview (US10)", () => {
   });
 
   it("only housemates see the household history", async () => {
-    expect(await stranger.get(`/api/households/${burrow.id}/history`)).to.have.status(404);
+    expect(await stranger.get(`/api/households/${burrow.id}/history`)).to.have.status(403);
     const { history } = (await stranger.get("/api/me/history")).body;
     expect(history).to.deep.include({ totalCookies: 0, perHousehold: [], completed: [] });
   });
