@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Homekeeper REST API",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "description": "API for managing residents, households, housemates, invitations and tasks."
   },
   "servers": [
@@ -726,7 +726,7 @@
         ],
         "summary": "Rename a household",
         "operationId": "updateHousehold",
-        "description": "Only the owner can change the shared name. Private nicknames are preserved. Names must be unique per owner (409 on conflict).",
+        "description": "Only the owner renames the household (BR-HH-15): otherwise 403 `not-owner` \"Only the owner can edit this household\". Same name rules as creating (BR-HH-11): one owner cannot own two households with the same name, 409 `duplicate-household-name` \"You already own a household with this name\". Private household nicknames are kept. A resident who is not a housemate gets 403 `not-member`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1295,7 +1295,7 @@
         ],
         "summary": "List active household invitations",
         "operationId": "getInvitation",
-        "description": "Owner only. Returns all unused, unexpired codes, newest first, or an empty array. Codes replaced before HK-293 remain invalid.",
+        "description": "Owner only (BR-INV-04). Returns every valid code of the household (not used, not expired, not superseded), newest first, or an empty array; `invitation` is the newest one or null. Codes replaced before multiple invitations were introduced (migration 0014) stay invalid.",
         "responses": {
           "200": {
             "description": "OK",
@@ -1362,7 +1362,7 @@
         ],
         "summary": "Generate one or more invitation codes",
         "operationId": "createInvitation",
-        "description": "Owner only. Creates independent single-use codes valid for seven days. Existing codes remain valid. Omitting the body or count creates one code. Invalid counts return 400.",
+        "description": "Owner only (BR-INV-01). Creates 1–10 independent single-use codes, each valid for seven days (BR-INV-03, 17); codes created earlier stay valid. Omitting the body or `count` creates one code. A count outside 1–10 gives 400 \"Choose between 1 and 10 invitations.\"",
         "requestBody": {
           "required": false,
           "content": {
@@ -1444,7 +1444,7 @@
         ],
         "summary": "Preview an invitation",
         "operationId": "previewInvitation",
-        "description": "Household name and who invited, shown before joining (BR-INV-05). Invalid, expired or used codes give 404 `invitation-invalid`.",
+        "description": "Before joining, the resident sees the household name, who created the invitation (the owner's nickname), the number of housemates and the expiry date (BR-INV-05). Invalid, expired, used or superseded codes give 404 `invitation-invalid`.",
         "parameters": [
           {
             "name": "code",
@@ -2620,7 +2620,7 @@
         }
       },
       "Forbidden": {
-        "description": "The resident is not allowed to do this. `not-member`: they are not a housemate of the household, or it does not exist.",
+        "description": "The resident is not allowed to do this. `not-member`: they are not a housemate of the household, or it does not exist — the same answer for both (BR-HH-04, \"You are not a housemate of this household\").",
         "content": {
           "application/json": {
             "schema": {
