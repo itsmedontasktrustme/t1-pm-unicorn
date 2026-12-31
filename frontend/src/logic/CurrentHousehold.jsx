@@ -56,6 +56,13 @@ export function CurrentHouseholdProvider({ children }) {
 
   const refresh = useCallback(() => setReloadKey((key) => key + 1), []);
 
+  const selectNewHousehold = useCallback((id) => {
+    // Home must wait for the new membership before checking for an empty list.
+    setHouseholds(null);
+    select(id);
+    refresh();
+  }, [select, refresh]);
+
   const value = useMemo(() => {
     const current = households?.find((household) => household.id === currentId) || households?.[0] || null;
     return {
@@ -64,9 +71,10 @@ export function CurrentHouseholdProvider({ children }) {
       error,
       isLoading: households === null && !error,
       select,
+      selectNewHousehold,
       refresh
     };
-  }, [households, currentId, error, select, refresh]);
+  }, [households, currentId, error, select, selectNewHousehold, refresh]);
 
   return <CurrentHouseholdContext.Provider value={value}>{children}</CurrentHouseholdContext.Provider>;
 }

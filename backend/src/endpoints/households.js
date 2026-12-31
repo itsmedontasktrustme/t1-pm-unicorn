@@ -29,6 +29,12 @@ function registerHouseholdEndpoints(app) {
     handle(async (req) => ({ household: await households.getHousehold(req.params.householdId, meId(req)) }))
   );
 
+  app.patch(
+    "/api/households/:householdId",
+    requireResident,
+    handle(async (req) => ({ household: await households.renameHousehold(req.params.householdId, meId(req), req.body) }))
+  );
+
   // HK-279: a housemate sets their own display nickname for a household.
   app.patch(
     "/api/households/:householdId/nickname",

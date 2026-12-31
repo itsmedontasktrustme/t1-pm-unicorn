@@ -53,10 +53,10 @@ describe("HK-88 / HK-91 history overview (US10)", () => {
       ["Feed the chickens", 3],
       ["De-gnome the garden", 5]
     ]);
-    expect(history.completed[2]).to.include({ memberId: ginny.id, assigneeName: "Ginny Weasley", markedById: ginny.id });
+    expect(history.completed[2]).to.include({ memberId: ginny.id, assigneeName: "Ginny", markedById: ginny.id });
     expect(history.totals).to.deep.equal([
-      { id: ginny.id, name: "Ginny Weasley", cookies: 5 },
-      { id: owner.id, name: "Molly Weasley", cookies: 3 }
+      { id: ginny.id, name: "Ginny", cookies: 5 },
+      { id: owner.id, name: "Molly", cookies: 3 }
     ]);
   });
 
@@ -84,7 +84,7 @@ describe("HK-88 / HK-91 history overview (US10)", () => {
   });
 
   it("only housemates see the household history", async () => {
-    expect(await stranger.get(`/api/households/${burrow.id}/history`)).to.have.status(404);
+    expect(await stranger.get(`/api/households/${burrow.id}/history`)).to.have.status(403);
     const { history } = (await stranger.get("/api/me/history")).body;
     expect(history).to.deep.include({ totalCookies: 0, perHousehold: [], completed: [] });
   });

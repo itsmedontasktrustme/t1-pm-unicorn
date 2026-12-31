@@ -108,7 +108,7 @@ function HousemateProfilePage() {
 
   const { member, currentTasks, completed, stats } = profile;
   const isOwner = Boolean(profile.viewerIsOwner);
-  const firstName = member.name.split(" ")[0];
+  // The nickname is shown whole (HK-280); it may have several words.
 
   return (
     <div className="hk-household hk-profile">
@@ -174,7 +174,7 @@ function HousemateProfilePage() {
             ) : (
               <div className="hk-empty-mini">
                 <span className="hk-empty-mini__hello">Nothing assigned yet</span>
-                <span>{firstName} can pick up an available task on the Task board.</span>
+                <span>{member.name} can pick up an available task on the Task board.</span>
               </div>
             )}
           </section>

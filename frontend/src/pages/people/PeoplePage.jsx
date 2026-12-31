@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getHousehold, getInvitationState } from "../../api/households";
 import { ApiErrorState, LoadingState } from "../../components/states";
 import { Toast } from "../../components/forms";
@@ -8,14 +8,16 @@ import usePageLoadTracking from "../../logic/usePageLoadTracking";
 import useResident from "../../logic/useResident";
 import InviteSheet from "./InviteSheet";
 import RoleSheet from "./RoleSheet";
+import LeaveSheet from "../settings/LeaveSheet";
 import { AVATAR_COLOURS, initials } from "../../logic/format";
 import RoleChips from "../../components/ui/RoleChips";
 
 /*
  * People tab (design HK-47 / HK-50):
- * - Manage invitations (Business Rules 1.3, HK-273) — owner: the household's valid code (7 days, single use),
+ * - Manage invitations (HK-293) — owner: all valid codes (7 days, single use),
  *   Invite resident / New code; everybody else: "Only the owner can invite residents to this household" (BR-INV-01).
  * - HK-51 Manage roles (US4) and HK-278 removing a housemate — owner: "Manage" on every housemate (RoleSheet).
+ * - Leaving (US11 2a) — everybody but the owner; the owner sees why not in the RoleSheet (BR-HH-52).
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -35,7 +37,7 @@ function LockIcon() {
   );
 }
 
-function Housemates({ household, userId, isOwner, renderAction }) {
+function Housemates({ household, userId, isOwner, renderAction, onLeave }) {
   return (
     <section className="hk-card" aria-labelledby="housemates-heading">
       <h3 className="hk-card__title" id="housemates-heading">
@@ -65,20 +67,29 @@ function Housemates({ household, userId, isOwner, renderAction }) {
           {renderAction && renderAction(member)}
         </div>
       ))}
-      {!isOwner && <p className="hk-muted">Only the owner can change roles.</p>}
+      {!isOwner && (
+        <>
+          <p className="hk-muted">Only the owner can change roles.</p>
+          <div className="hk-card__actions">
+            <button type="button" className="hk-btn hk-btn--danger-quiet" onClick={onLeave}>
+              Leave household
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }
 
-function Invitations({ invitation, onInvite, onCopy }) {
+function Invitations({ invitations, onInvite, onCopy }) {
   return (
     <section className="hk-card" aria-labelledby="invitations-heading">
       <h3 className="hk-card__title" id="invitations-heading">
         Invitations
       </h3>
 
-      {invitation ? (
-        <div className="hk-row">
+      {invitations.map((invitation) => (
+        <div className="hk-row" key={invitation.code}>
           <span className="hk-avatar hk-inv__kind" aria-hidden="true">
             #
           </span>
@@ -95,15 +106,14 @@ function Invitations({ invitation, onInvite, onCopy }) {
             Copy
           </button>
         </div>
-      ) : (
-        <p className="hk-muted">No valid invitation code.</p>
-      )}
+      ))}
+      {!invitations.length && <p className="hk-muted">No valid invitation code.</p>}
       <p className="hk-muted">
-        One code per household, valid 7 days and usable once. Whoever enters it becomes a housemate.
+        Send a different code to each person. Each code is valid for 7 days and can be used once.
       </p>
       <div className="hk-card__actions">
         <button type="button" className="hk-btn hk-btn--primary" onClick={onInvite}>
-          {invitation ? "New code" : "Invite resident"}
+          {invitations.length ? "New code" : "Invite resident"}
         </button>
       </div>
     </section>
@@ -131,14 +141,16 @@ function OwnerOnlyInvitations({ ownerName }) {
 
 function PeoplePage() {
   const { user } = useResident();
-  const { current } = useCurrentHousehold();
+  const navigate = useNavigate();
+  const { current, households, refresh } = useCurrentHousehold();
   const [household, setHousehold] = useState(null);
-  const [invitation, setInvitation] = useState(null);
+  const [invitations, setInvitations] = useState([]);
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [roleMemberId, setRoleMemberId] = useState(null);
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const currentId = current?.id;
 
   usePageLoadTracking("PeoplePage", user);
@@ -147,6 +159,7 @@ function PeoplePage() {
   const closeToast = useCallback(() => setToast(null), []);
   const closeInvite = useCallback(() => setInviteOpen(false), []);
   const closeRole = useCallback(() => setRoleMemberId(null), []);
+  const closeLeave = useCallback(() => setLeaveOpen(false), []);
 
   useEffect(() => {
     if (!currentId || !user) {
@@ -160,10 +173,10 @@ function PeoplePage() {
       try {
         const data = await getHousehold(user, currentId);
         const me = data.members.find((member) => member.id === data.meId);
-        const state = me?.roles.includes("owner") ? await getInvitationState(user, currentId) : { invitation: null };
+        const state = me?.roles.includes("owner") ? await getInvitationState(user, currentId) : { invitations: [] };
         if (active) {
           setHousehold(data);
-          setInvitation(state.invitation);
+          setInvitations(state.invitations);
         }
       } catch (loadError) {
         if (active) {
@@ -185,6 +198,18 @@ function PeoplePage() {
       setToast("Couldn’t copy — select it and copy manually");
     }
   }, []);
+
+  // The household is gone for this resident; open another one or Welcome (as in Settings).
+  const left = (name) => {
+    setLeaveOpen(false);
+    setHousehold(null);
+    refresh();
+    if ((households?.length || 0) <= 1) {
+      navigate("/welcome", { replace: true });
+      return;
+    }
+    setToast(`You left ${name}`);
+  };
 
   if (error) {
     return (
@@ -218,6 +243,7 @@ function PeoplePage() {
           household={household}
           userId={household.meId}
           isOwner={isOwner}
+          onLeave={() => setLeaveOpen(true)}
           renderAction={
             isOwner
               ? (member) => (
@@ -234,7 +260,7 @@ function PeoplePage() {
           }
         />
         {isOwner ? (
-          <Invitations invitation={invitation} onInvite={() => setInviteOpen(true)} onCopy={copy} />
+          <Invitations invitations={invitations} onInvite={() => setInviteOpen(true)} onCopy={copy} />
         ) : (
           <OwnerOnlyInvitations ownerName={owner?.name} />
         )}
@@ -244,7 +270,6 @@ function PeoplePage() {
         <InviteSheet
           open={inviteOpen}
           householdId={household.id}
-          hasCode={Boolean(invitation)}
           onClose={closeInvite}
           onCreated={reload}
           onCopy={copy}
@@ -264,6 +289,15 @@ function PeoplePage() {
             setToast(message);
             reload();
           }}
+        />
+      )}
+      {me && !isOwner && (
+        <LeaveSheet
+          open={leaveOpen}
+          household={household}
+          assignedCount={household.tasks.filter((item) => item.status === "assigned" && item.assigneeId === me.id).length}
+          onClose={closeLeave}
+          onLeft={() => left(household.name)}
         />
       )}
       <Toast message={toast} onClose={closeToast} />

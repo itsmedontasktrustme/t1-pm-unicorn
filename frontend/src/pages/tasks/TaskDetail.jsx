@@ -4,7 +4,7 @@ import cookieIcon from "../../assets/cookie.svg";
 import Sheet from "../../components/Sheet";
 import { FormBanner } from "../../components/forms";
 import { initials } from "../../logic/format";
-import { assignTask, deleteTask, markTaskDone, pickUpTask, returnTask } from "../../api/tasks";
+import { assignTask, deleteTask, markTaskDone, pickUpTask, returnTask, unassignTask } from "../../api/tasks";
 import { StatusChip } from "./TaskCard";
 import { announceCookiesChanged, completedText, detailDue, doneToast, isOverdue } from "./taskFormat";
 
@@ -86,7 +86,7 @@ function AssignSheet({ open, task, members, meId, busy, onCancel, onAssign }) {
           disabled={busy || !chosen || chosen.id === task.assigneeId}
           onClick={() => onAssign(chosen)}
         >
-          {chosen && chosen.id !== task.assigneeId ? `Assign to ${chosen.id === meId ? "me" : chosen.name.split(" ")[0]}` : "Assign"}
+          {chosen && chosen.id !== task.assigneeId ? `Assign to ${chosen.id === meId ? "me" : chosen.name}` : "Assign"}
         </button>
       </div>
     </Sheet>
@@ -129,6 +129,7 @@ function TaskDetail() {
   }
 
   const isMine = task.assigneeId === me.id;
+  const returningAssignee = members.find((member) => member.id === task.assigneeId);
   const overdue = isOverdue(task);
 
   const run = async (action, after) => {
@@ -209,11 +210,22 @@ function TaskDetail() {
     );
   }
 
+  // BR-TASK-14 / 36: a manager reassigns the task or removes the assignee (HK-281).
   const assigneeExtra =
     isManager && task.status === "assigned" ? (
-      <button type="button" className="hk-link-btn" onClick={() => setSheet("assign")}>
-        Reassign
-      </button>
+      <span className="hk-fact__extra">
+        <button type="button" className="hk-link-btn" onClick={() => setSheet("assign")}>
+          Reassign
+        </button>
+        <button
+          type="button"
+          className="hk-link-btn hk-link-btn--quiet"
+          aria-label={`Remove ${task.assigneeName} from this task`}
+          onClick={() => setSheet("unassign")}
+        >
+          Remove
+        </button>
+      </span>
     ) : null;
 
   return (
@@ -320,9 +332,19 @@ function TaskDetail() {
         />
       )}
       <ConfirmSheet
+        open={sheet === "unassign"}
+        title="Remove the assignee?"
+        text={`“${task.title}” stays TO DO without ${task.assigneeName || "an assignee"} and becomes Available. Anyone can pick it up.`}
+        cancel="Cancel"
+        confirm="Remove assignee"
+        busy={busy}
+        onCancel={() => setSheet(null)}
+        onConfirm={() => run(() => unassignTask(user, householdId, task.id), () => showToast("The task is available again"))}
+      />
+      <ConfirmSheet
         open={sheet === "return"}
         title="Return this task?"
-        text={`“${task.title}” goes back to TO DO${task.assigneeName ? ` and stays with ${task.assigneeName}` : ""}. Its cookies are no longer counted.`}
+        text={`“${task.title}” goes back to TO DO${returningAssignee ? ` and stays with ${returningAssignee.name}` : ""}. Its cookies are no longer counted.`}
         cancel="Cancel"
         confirm="Return task"
         busy={busy}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import cookieIcon from "../../assets/cookie.svg";
-import { listMyHistory } from "../../api/households";
+import { listMyMemberships } from "../../api/households";
 import { useCurrentHousehold } from "../../logic/CurrentHousehold";
 import useResident from "../../logic/useResident";
 
@@ -31,10 +31,10 @@ function CookieCounter() {
       return undefined;
     }
     let active = true;
-    listMyHistory(user)
+    listMyMemberships(user)
       .then((data) => {
         if (active) {
-          setCookies(data.perHousehold.find((item) => item.id === householdId)?.cookies ?? 0);
+          setCookies(data.find((item) => item.id === householdId)?.cookies ?? 0);
         }
       })
       .catch(() => active && setCookies(null));

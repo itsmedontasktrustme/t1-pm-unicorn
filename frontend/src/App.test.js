@@ -72,7 +72,7 @@ test("HK-279: a housemate can nickname the household from the switcher", async (
   expect(await screen.findByRole("button", { name: /Set nickname for My Home/i })).toBeInTheDocument();
 });
 
-test("HK-264: header shows own cookies in the current household and links to own profile", async () => {
+test("HK-264: header shows own cookies in the current household and links to personal history", async () => {
   mockClerk.isSignedIn = true;
   window.localStorage.setItem("homekeeper.currentHouseholdId", "hh-private-drive");
   renderAt("/tasks");

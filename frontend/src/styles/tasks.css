@@ -363,6 +363,14 @@
   margin: 0;
 }
 
+/* Several actions next to a fact (Reassign / Remove), stacked so they fit on a phone. */
+.hk-fact__extra {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
 .hk-fact small {
   display: block;
   color: var(--color-text-muted);

@@ -4,7 +4,7 @@
  * Each event is written to stdout (container log) and stored in two tables:
  *   auth_log — the security log with session id, IP address and user agent,
  *              at most one row per (session, event) so repeated calls are harmless;
- *   history  — the resident's activity log shown on the History tab (component "Auth").
+ *   history  — the resident’s activity log (component "Auth").
  */
 
 const database = require("../database");

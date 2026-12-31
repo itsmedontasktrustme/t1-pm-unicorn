@@ -17,6 +17,7 @@ test("HK-94: error answers map to the right state", () => {
   expect(errorKind(new ApiError("unauthorized", "x", 401))).toBe("session");
   expect(errorKind(new ApiError("not-owner", "x", 403))).toBe("forbidden");
   expect(errorKind(new ApiError("not-found", "x", 404))).toBe("not-found");
+  expect(errorKind(new ApiError("not-member", "x", 403))).toBe("not-found");
   expect(errorKind(new ApiError("not-found", "x"))).toBe("not-found");
   expect(errorKind(new ApiError("server", "x", 503))).toBe("server");
   expect(errorKind(new ApiError("network", "x"))).toBe("network");
@@ -36,6 +37,15 @@ test("HK-94: 404 shows not found with a way out instead of Try again", () => {
   expect(screen.getByRole("heading", { name: "This household isn’t available" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Go to Home" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+});
+
+test("BR-HH-04: a household the resident is not in shows a way out, not a hint to ask its owner", () => {
+  show(new ApiError("not-member", "You are not a housemate of this household", 403), {
+    notFoundTitle: "This household isn’t available"
+  });
+  expect(screen.getByRole("heading", { name: "This household isn’t available" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Go to Home" })).toBeInTheDocument();
+  expect(screen.queryByText(/Ask the owner/)).not.toBeInTheDocument();
 });
 
 test("HK-94: server and network errors can be retried", () => {

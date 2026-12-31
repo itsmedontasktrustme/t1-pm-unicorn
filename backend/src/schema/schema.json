@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Homekeeper REST API",
-    "version": "2.0.0",
-    "description": "API for managing residents, households, housemates, invitations and tasks. Matches the implementation in main (8a0314e, 8 Dec 2026), including PR 16, HK-283 and the audit service (#19) (HK-286). Every successful call returns 200 with {\"ok\": true, ...}; errors return {\"ok\": false, \"code\", \"error\"}. Operations with \"x-status\": \"planned\" are agreed but not implemented yet."
+    "version": "2.1.1",
+    "description": "API for managing residents, households, housemates, invitations and tasks."
   },
   "servers": [
     {
@@ -612,8 +612,7 @@
                 "$ref": "#/components/schemas/HouseholdInput"
               },
               "example": {
-                "name": "Pařezová chaloupka",
-                "description": "Chaloupka v mechu a kapradí"
+                "name": "Pařezová chaloupka"
               }
             }
           }
@@ -645,8 +644,7 @@
                     "id": "1001",
                     "name": "Pařezová chaloupka",
                     "originalName": "Pařezová chaloupka",
-                    "nickname": "",
-                    "description": "Chaloupka v mechu a kapradí"
+                    "nickname": ""
                   }
                 }
               }
@@ -686,7 +684,7 @@
         ],
         "summary": "Household details",
         "operationId": "getHousehold",
-        "description": "Household with its housemates (roles, cookies) and tasks; `name` is the resident's household nickname if set, `originalName` the household name. A resident who is not a housemate gets 404 (BR-HH-04, 17, 23, 25).",
+        "description": "Household with its housemates (roles, cookies) and tasks; `name` is the resident's household nickname if set, `originalName` the household name. A resident who is not a housemate gets 403 `not-member`, also when the household does not exist (BR-HH-04, 17, 23, 25).",
         "responses": {
           "200": {
             "description": "OK",
@@ -714,8 +712,8 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -726,9 +724,9 @@
         "tags": [
           "Household"
         ],
-        "summary": "Edit name and description",
+        "summary": "Rename a household",
         "operationId": "updateHousehold",
-        "description": "**Planned, not implemented yet (Jira task to be created).** Only the owner edits the name and description; both fields are sent, the unchanged one with its current value. Same validation as creating (BR-HH-11, 12, 15).",
+        "description": "Only the owner renames the household (BR-HH-15): otherwise 403 `not-owner` \"Only the owner can edit this household\". Same name rules as creating (BR-HH-11): one owner cannot own two households with the same name, 409 `duplicate-household-name` \"You already own a household with this name\". Private household nicknames are kept. A resident who is not a housemate gets 403 `not-member`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -737,8 +735,7 @@
                 "$ref": "#/components/schemas/HouseholdInput"
               },
               "example": {
-                "name": "Chaloupka 2",
-                "description": "Chaloupka v mechu a kapradí"
+                "name": "Chaloupka 2"
               }
             }
           }
@@ -769,9 +766,8 @@
                   "household": {
                     "id": "1001",
                     "name": "Chaloupka 2",
-                    "originalName": "Pařezová chaloupka",
-                    "nickname": "",
-                    "description": "Chaloupka v mechu a kapradí"
+                    "originalName": "Chaloupka 2",
+                    "nickname": ""
                   }
                 }
               }
@@ -786,15 +782,13 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
-        },
-        "x-status": "planned",
-        "x-jira": "Jira task to be created"
+        }
       },
       "delete": {
         "tags": [
@@ -847,9 +841,6 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -938,8 +929,8 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -1012,8 +1003,8 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -1078,6 +1069,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1122,9 +1116,6 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
@@ -1273,8 +1264,8 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
@@ -1302,9 +1293,9 @@
         "tags": [
           "Invitation"
         ],
-        "summary": "Valid invitation of the household",
+        "summary": "List active household invitations",
         "operationId": "getInvitation",
-        "description": "The currently valid invitation, or null (BR-INV-04).",
+        "description": "Owner only (BR-INV-04). Returns every valid code of the household (not used, not expired, not superseded), newest first, or an empty array; `invitation` is the newest one or null. Codes replaced before multiple invitations were introduced (migration 0014) stay invalid.",
         "responses": {
           "200": {
             "description": "OK",
@@ -1314,14 +1305,21 @@
                   "type": "object",
                   "required": [
                     "ok",
-                    "invitation"
+                    "invitation",
+                    "invitations"
                   ],
                   "properties": {
                     "ok": {
                       "type": "boolean",
                       "const": true
                     },
+                    "invitations": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Invitation" }
+                    },
                     "invitation": {
+                      "description": "First active invitation or null, retained for older clients.",
+                      "deprecated": true,
                       "oneOf": [
                         {
                           "$ref": "#/components/schemas/Invitation"
@@ -1335,8 +1333,12 @@
                 },
                 "example": {
                   "ok": true,
+                  "invitations": [
+                    { "code": "HK-K7P2-QX", "expiresAt": "2027-11-08T10:00:00.000Z" },
+                    { "code": "HK-B7RW-3X", "expiresAt": "2027-11-07T12:00:00.000Z" }
+                  ],
                   "invitation": {
-                    "code": "K7P2QX",
+                    "code": "HK-K7P2-QX",
                     "expiresAt": "2027-11-08T10:00:00.000Z"
                   }
                 }
@@ -1348,9 +1350,6 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -1361,9 +1360,23 @@
         "tags": [
           "Invitation"
         ],
-        "summary": "Generate a new invitation code",
+        "summary": "Generate one or more invitation codes",
         "operationId": "createInvitation",
-        "description": "Only the owner; the code is valid 7 days and can be used once. The previous code stops being valid but is kept (BR-INV-01–03, 07, 10, 12).",
+        "description": "Owner only (BR-INV-01). Creates 1–10 independent single-use codes, each valid for seven days (BR-INV-03, 17); codes created earlier stay valid. Omitting the body or `count` creates one code. A count outside 1–10 gives 400 \"Choose between 1 and 10 invitations.\"",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "count": { "type": "integer", "minimum": 1, "maximum": 10, "default": 1 }
+                }
+              },
+              "example": { "count": 2 }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -1373,36 +1386,50 @@
                   "type": "object",
                   "required": [
                     "ok",
-                    "invitation"
+                    "invitation",
+                    "invitations"
                   ],
                   "properties": {
                     "ok": {
                       "type": "boolean",
                       "const": true
                     },
+                    "invitations": {
+                      "description": "Only codes generated by this request, newest first.",
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 10,
+                      "items": { "$ref": "#/components/schemas/Invitation" }
+                    },
                     "invitation": {
+                      "description": "First newly created invitation, retained for older clients.",
+                      "deprecated": true,
                       "$ref": "#/components/schemas/Invitation"
                     }
                   }
                 },
                 "example": {
                   "ok": true,
+                  "invitations": [
+                    { "code": "HK-K7P2-QX", "expiresAt": "2027-11-08T10:00:00.000Z" },
+                    { "code": "HK-B7RW-3X", "expiresAt": "2027-11-08T10:00:00.000Z" }
+                  ],
                   "invitation": {
-                    "code": "K7P2QX",
+                    "code": "HK-K7P2-QX",
                     "expiresAt": "2027-11-08T10:00:00.000Z"
                   }
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -1417,7 +1444,7 @@
         ],
         "summary": "Preview an invitation",
         "operationId": "previewInvitation",
-        "description": "Household name and who invited, shown before joining (BR-INV-05). Invalid, expired or used codes give 404 `invitation-invalid`.",
+        "description": "Before joining, the resident sees the household name, who created the invitation (the owner's nickname), the number of housemates and the expiry date (BR-INV-05). Invalid, expired, used or superseded codes give 404 `invitation-invalid`.",
         "parameters": [
           {
             "name": "code",
@@ -1473,7 +1500,7 @@
         ],
         "summary": "Join a household with a code",
         "operationId": "joinWithCode",
-        "description": "The resident becomes a housemate at once and the code is used (BR-INV-06–08).",
+        "description": "The resident becomes a housemate at once. Only the submitted code is consumed; all other valid codes remain usable.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1491,7 +1518,7 @@
                 }
               },
               "example": {
-                "code": "K7P2QX"
+                "code": "HK-K7P2-QX"
               }
             }
           }
@@ -1615,8 +1642,8 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -1697,9 +1724,6 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -1986,6 +2010,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -2593,7 +2620,7 @@
         }
       },
       "Forbidden": {
-        "description": "The resident is not allowed to do this.",
+        "description": "The resident is not allowed to do this. `not-member`: they are not a housemate of the household, or it does not exist — the same answer for both (BR-HH-04, \"You are not a housemate of this household\").",
         "content": {
           "application/json": {
             "schema": {
@@ -2608,7 +2635,7 @@
         }
       },
       "NotFound": {
-        "description": "Not found, or the resident is not a housemate of the household.",
+        "description": "Not found.",
         "content": {
           "application/json": {
             "schema": {
@@ -2617,7 +2644,7 @@
             "example": {
               "ok": false,
               "code": "not-found",
-              "error": "Household not found."
+              "error": "This task no longer exists"
             }
           }
         }
@@ -2779,14 +2806,6 @@
             "minLength": 1,
             "maxLength": 20,
             "description": "Trimmed; one owner cannot own two households with the same name (BR-HH-11)."
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 255,
-            "description": "Trimmed; empty is stored as null (BR-HH-12)."
           }
         }
       },
@@ -2815,10 +2834,6 @@
             "readOnly": true,
             "maxLength": 20,
             "description": "The signed-in resident's household nickname; empty when not set."
-          },
-          "description": {
-            "type": "string",
-            "description": "Empty string when not set."
           }
         }
       },

@@ -41,6 +41,13 @@ function registerTaskEndpoints(app) {
     handle(async (req) => ({ task: await tasks.assignTask(...ids(req), meId(req), req.body?.assigneeId) }))
   );
 
+  // HK-281 (BR-TASK-36): a manager removes the assignee; the task becomes available again.
+  app.post(
+    `${base}/:taskId/unassign`,
+    requireResident,
+    handle(async (req) => ({ task: await tasks.unassignTask(...ids(req), meId(req)) }))
+  );
+
   app.post(
     `${base}/:taskId/pick-up`,
     requireResident,

@@ -192,3 +192,47 @@
 .hk-member-link:hover .hk-member__name {
   text-decoration: underline;
 }
+
+/* HK-280 Nickname — the name housemates see; edited by the resident. */
+
+.hk-nickname {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 320px;
+  margin-top: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-soft);
+  text-align: left;
+}
+
+.hk-nickname--editing {
+  display: grid;
+  align-items: stretch;
+}
+
+.hk-nickname__label,
+.hk-nickname__hint {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.hk-nickname__value {
+  display: block;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.hk-nickname .hk-field {
+  margin: 0;
+}
+
+.hk-nickname__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}

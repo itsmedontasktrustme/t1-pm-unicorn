@@ -39,8 +39,8 @@ const app = express();
 // from X-Forwarded-For set by those private-network proxies only.
 app.set("trust proxy", "loopback, linklocal, uniquelocal");
 
-app.use(auditContext);
 app.use(express.json());
+app.use(auditContext);
 app.use(morgan("common"));
 app.use((req, res, next) => {
   res.on("finish", () => {
